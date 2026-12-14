@@ -1,0 +1,66 @@
+# Tasks — add-jatos-study-toolset
+
+> 範圍：打包、檢查、部署、取回資料。**不含**腳本生成與測試（各腳本工具集負責）。
+> ⚠️ 本 change **不得**修改 JATOS 本體（`app/`、`modules/`、`conf/`、`build.sbt`），
+> 也**不得**修改 `opensesame-osweb-mcp`。
+> ⚠️ 部署閘只能由人開。agent 不得設定 `JATOS_ALLOW_DEPLOY`、不得改 `.mcp.json`。
+
+## 0. 裁定（開工前）
+- [x] 0.1 範圍：只做打包、檢查、部署、取回資料（使用者，2026-12-14）
+- [x] 0.2 存放處：fork `SCgeeker/JATOS-MCP-dev` 的新分支（使用者，2026-12-14）
+- [ ] 0.3 授權：`jatos-mcp/` 採 GPL-3.0-or-later 或 Apache-2.0（design D8）
+- [ ] 0.4 CLI 是否提供部署指令（design D6；提案：第一版不提供）
+- [ ] 0.5 確認 design D1（以 `.jas` 為交接介面）、D3（接線檢查為警告）、D5（`build_id` 放 `studyInput`）
+
+## 1. Spec（先於程式碼）
+- [x] 1.1 `jatos-study` ADDED：study 來源目錄的定義、身分、打包、檢查、分工界線（本 change 的 delta）
+- [ ] 1.2 依 §0 的裁定修訂 delta
+- [ ] 1.3 `openspec validate add-jatos-study-toolset --strict` 通過（需要 openspec CLI；本次未執行）
+
+## 2. 骨架
+- [ ] 2.1 `jatos-mcp/pyproject.toml`（全 ASCII；Python 3.13；`mcp[cli]`、`httpx`、`jsonschema`；無 `opensesame-*`）
+- [ ] 2.2 `src/jatos_mcp/server.py` 可由 stdio 啟動，且**以腳本方式啟動**也能匯入（BUG-019 的回歸測試）
+- [ ] 2.3 `jatos-mcp/LICENSE`（依 0.3）
+- [ ] 2.4 確認 fork 的 `.gitignore` 不會吞掉 `jatos-mcp/` 內需要的檔案（它忽略 `target`、`logs` 等名稱）
+
+## 3. 原樣搬移 JATOS client（design D9：先搬、測試綠、再泛化）
+- [ ] 3.1 憑證解析（`_credentials.py`）與其測試
+- [ ] 3.2 URL 正規化、錯誤 body 透傳、稽核紀錄（`_jatos_base`、`_jatos_http_error`、`_jatos_exc_text`、`_audit`）
+- [ ] 3.3 `get_jatos_status`、`list_jatos_studies`
+- [ ] 3.4 `get_jatos_study_url`、`list_jatos_batches`（study code；batch 唯讀）
+- [ ] 3.5 `list_jatos_results`、`export_jatos_results`
+- [ ] 3.6 `mcp-interface` 中與類型無關的要求逐條搬入本目錄的 `specs/`，每條標明來源
+- [ ] 3.7 搬來的測試在新套件內全綠；記錄測試數作為基準
+
+## 4. `build_jatos_study`
+- [ ] 4.1 來源目錄 → `.jzip`；同樣輸入兩次打包位元組相同
+- [ ] 4.2 寫入 `build_id`（依 0.5／design D5）
+- [ ] 4.3 round-trip：`potato_compass.jzip` 解開 → 打包 → 再解開，`.jas` 與 assets 內容相同
+- [ ] 4.4 官方範例 Hello World、jsPsych Go/NoGo、SurveyJS 問卷、2048 同樣 round-trip（先確認各範例授權可入庫）
+
+## 5. `check_jatos_study`
+- [ ] 5.1 錯誤級四項（design D3），每項一個壞掉的 fixture
+- [ ] 5.2 警告級四項，每項一個 fixture；確認 4.3／4.4 的官方範例**零錯誤**
+- [ ] 5.3 記錄官方範例各自觸發哪些警告——這是「接線檢查只能是警告」的實證
+
+## 6. `import_jatos_study`（泛化）
+- [ ] 6.1 輸入改為 study 來源目錄；閘門順序與拒絕訊息沿用
+- [ ] 6.2 **待查**：多 component study 就地更新時，JATOS 如何處理來源中已不存在的線上 component（本機 JATOS 實測，先於規範）
+- [ ] 6.3 依 6.2 的結果寫入規範，再實作多 component 的配對與線上設定保留
+- [ ] 6.4 內容量級比較改為「標題、component 數、assets 總大小」
+- [ ] 6.5 **待查**：就地更新後線上 `studyInput` 是否換成新值（design D5 (b)）
+
+## 7. 取回資料的擴充
+- [ ] 7.1 結果資料不假設格式：每筆 component result 原樣存檔，另附 metadata
+- [ ] 7.2 上傳檔案：`POST /jatos/api/v1/results/files`
+- [ ] 7.3 匯出結果標明每筆的 component（多 component study 必需）
+
+## 8. CLI（依 0.4）
+- [ ] 8.1 `build`、`check`、`status`、`studies`、`url`、`batches`、`results`
+- [ ] 8.2 CLI 與 MCP 共用同一組函式，不各寫一份
+
+## 9. 驗收（需要人開部署閘、本機 JATOS）
+- [ ] 9.1 四個官方範例：`check` 零錯誤 → `build` → `import`（全新）→ 受試連結可開啟
+- [ ] 9.2 其中一個改動後再次 `import`（就地更新）：study id、連結、既有結果不變
+- [ ] 9.3 人工作答一次後 `export_jatos_results` 取回該筆資料
+- [ ] 9.4 更新 `jatos-mcp/README.md` 的狀態與用法

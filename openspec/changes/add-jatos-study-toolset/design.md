@@ -1,0 +1,137 @@
+# Design — add-jatos-study-toolset
+
+每項標明狀態：**定**（使用者已裁定或沿用已驗收行為）、**提**（本提案的建議，待你確認）、**待查**（需實測）。
+
+## D1（提）交接介面用 JATOS 自己的 `.jas`，不發明新 manifest
+
+study 來源目錄＝`.jzip` 解開的樣子：
+
+```
+my-study/
+├── my-study.jas          # JATOS 的 study 屬性檔（JSON，"version": "3"）
+└── <dirName>/            # study assets：HTML、JS、CSS、媒體
+    ├── index.html        # componentList[i].htmlFilePath 指向的檔案
+    └── …
+```
+
+理由：
+
+- **零轉換**：從 JATOS GUI 匯出的 study、jatos.org 的 46 個官方範例，解壓縮就是合法的來源目錄。
+- **沒有第二份真相**：自訂 manifest 就得維護「自訂 → `.jas`」的對應，JATOS 改欄位時兩邊都要追。
+- `.jas` 的 schema 是公開的（jatos.org「JATOS Study Archive (JZIP)」附 JSON Schema），可直接拿來驗證。
+
+代價：`.jas` 的 `studyInput`／`componentInput` 是「JSON 文字塞在字串裡」，人手編輯不舒服。
+各腳本工具集產生它，不是人手寫，所以接受。
+
+## D2（定，沿用）身分寫在來源裡，打包時不臨時產生
+
+`.jas` 的 `data.uuid` 與每個 component 的 `uuid` 是必填。缺任何一個，`check_jatos_study` 報錯、
+`import_jatos_study` 在**任何網路請求之前**拒絕。
+
+沿用 `jatos-pipeline`「A generated experiment carries an explicit, rebuild-stable study identity」的理由：
+只存在於某次部署記憶體中的身分，下次部署、換一台機器就不同，覆蓋閘永遠對不上。
+component 缺 uuid 更糟：每次匯入都新建 component、舊的轉 inactive，作答中受試者的後續資料被 403 拒收。
+
+與現況的差別只有存放處：`.osexp` 的 `set jatos_uuid` → `.jas` 的 `data.uuid`。
+`opensesame-osweb-mcp` 目前用 `_derived_component_uuid(study_uuid)` 由 study uuid 推導 component uuid；
+多 component 之後推導不再唯一，所以改為明寫。
+
+## D3（提）`check_jatos_study` 分「錯誤」與「警告」兩級，接線檢查是警告
+
+| 級別 | 檢查 | 為什麼是這一級 |
+|---|---|---|
+| 錯誤 | `.jas` 恰好一份、可解析、符合 JAS schema | JATOS 會拒收 |
+| 錯誤 | study 與每個 component 都有 uuid，且 component uuid 不重複 | D2 |
+| 錯誤 | 每個 `htmlFilePath` 在 `<dirName>/` 內存在，且不跳出該目錄 | 上線即 404；路徑穿越 |
+| 錯誤 | `<dirName>` 與目錄實際名稱一致 | JATOS 以它命名 assets 目錄 |
+| 警告 | component 的 HTML 沒有載入 `jatos.js` | 可能由 builder 在執行期注入 |
+| 警告 | 整個 assets 找不到任何送出結果的呼叫 | 靜態掃描看不穿框架的包裝 |
+| 警告 | 整個 assets 找不到結束或跳轉的呼叫 | 同上 |
+| 警告 | 以絕對路徑或 `http://` 載入資源 | 換伺服器就壞；HTTPS 頁面的混合內容 |
+
+接線檢查只能是警告：lab.js、OSWeb、PsychoJS 都把 `jatos.*` 呼叫包在自己的函式庫裡，
+字面上搜不到不代表沒接。**靜態警告不是執行期驗證**——真的跑一次、看資料有沒有進來，
+是各腳本工具集「測試」的工作（範圍第 2 點）。
+
+要掃描的呼叫（來源：jatos.org「jatos.js Reference」）：
+送結果 `submitResultData`、`appendResultData`、`uploadResultFile`，以及可帶資料的
+`startNextComponent`、`startComponent*`、`endStudy*`；結束 `endStudy`、`endStudyAndRedirect`、
+`endStudyWithoutRedirect`、`startNextComponent`、`startLastComponent`、`abortStudy*`。
+
+## D4（定，沿用）部署行為原封搬移
+
+`import_jatos_study` 的閘門與就地更新，逐條沿用 `opensesame-osweb-mcp` 已驗收的行為，**不重新設計**：
+
+- 部署閘 `JATOS_ALLOW_DEPLOY`（server 啟動時讀取，只能由人開）。
+- 覆蓋閘：明示 `overwrite_study_id` 且須與伺服器上同 uuid 的 study id 相符。
+- 就地更新，永不 DELETE；不使用 `keepProperties`／`keepAssets`。
+- 線上設定（`endRedirectUrl`、`studyEntryMsg`、component `reloadable` 等）寫進 `.jas` 由 JATOS 匯入時套用。
+- 內容量級再確認 `confirm_content_change`；鎖定的 study 在 pre-flight 拒絕。
+- URL 正規化、錯誤 body 透傳、稽核紀錄、憑證不進任何輸出。
+
+需要泛化的只有兩處：
+
+1. **多 component 的配對與保留**（待查）：現況 `_jatos_choose_component` 只挑一個 component。
+   多 component 時要逐一以 uuid 配對；來源中不存在的線上 component 會被 JATOS 如何處理
+   （刪除？轉 inactive？）必須在本機 JATOS 實測後才能寫規範。
+2. **內容量級比較的指標**：現況比「標題、cycle 總數、pool 總大小」，後兩者是 OpenSesame 概念。
+   泛化為「標題、component 數、assets 總大小」。
+
+## D5（提，待查）`build_id` 寫進 `studyInput` 的保留鍵
+
+現況把 `set build_id "<12 碼>"` 注入 OpenSesame 腳本、由 logger 逐列記錄。
+它要解決的問題與類型無關：更新前開始作答的人跑舊版、資料寫進同一個 component，只能靠它區分。
+
+泛化後本工具集**無法**替任意腳本逐列記錄，能做的是：
+
+- 打包時算出 `build_id`（assets ＋ `.jas` 的內容雜湊，12 碼），寫進 `studyInput` 的保留鍵
+  `jatos_mcp_build_id`，腳本以 `jatos.studyInput.jatos_mcp_build_id` 讀取。
+- `check_jatos_study` 在 assets 中找不到這個鍵名時給**警告**。
+- **把它寫進每一筆結果是各腳本工具集的責任**，本工具集只供應值並回報。
+
+待查：(a) 既有的 `studyInput` 不是 JSON 物件（是陣列或空字串）時如何處置；
+(b) 就地更新後線上 `studyInput` 確實換成新值（它不在「線上設定保留」清單內，應該會，但沒有實測）。
+
+不放 result metadata 的理由沿用既有裁定：只有 FINISHED 的結果才有完整 context。
+
+## D6（提）CLI 先只做唯讀與本機指令，部署只走 MCP
+
+MCP 的部署閘之所以是硬閘，是因為環境變數在 **server 啟動時**由 host 帶入，agent 動不到。
+CLI 沒有這個性質：有 shell 的 agent 可以在同一行設好環境變數再呼叫。
+把同一個環境變數搬到 CLI，得到的是一道看起來一樣、實際上 agent 自己能開的閘。
+
+建議 CLI 第一版只提供 `build`、`check`、`status`、`studies`、`url`、`batches`、`results`（探索與匯出），
+**不提供 `import`**。人要從命令列部署時，再另外設計一道 agent 開不了的確認
+（例如要求互動式終端輸入 study 標題），不在本 change 內。
+
+## D7（定，沿用）batch、batch session、group session 維持唯讀
+
+JATOS 1.1.0 可經 REST 完整讀寫 batch 與 session；不提供寫入工具是政策，不是限制。
+泛化後這條更重要：條件分派（batch session）與多人研究（group session）是**受試者執行期正在讀寫的狀態**，
+工具從外面改它等於改正在進行的實驗。
+
+本工具集對 `groupStudy: true` 的 study 照常打包、檢查、部署、取回資料；
+新增唯讀的 group 探索（`GET /batches/{id}/groups`）是否需要，留到有實際多人研究時再開 change。
+
+## D8（待裁定）授權
+
+- `opensesame-mcp/pyproject.toml`：`license = "GPL-3.0-or-later"`。
+- 本 fork 的 `LICENSE`：Apache-2.0（JATOS）。
+
+`jatos-mcp/` 是獨立目錄、不與 JATOS 連結，所以它可以有自己的授權檔。可行的兩條路：
+
+| 作法 | 條件 | 後果 |
+|---|---|---|
+| `jatos-mcp/` 採 GPL-3.0-or-later，目錄內自帶 `LICENSE` | 無 | 與 `opensesame-mcp` 一致，程式可直接搬；與 JATOS 本體同 repo 不同授權，需在 README 標明 |
+| `jatos-mcp/` 採 Apache-2.0 | 搬過來的程式碼的著作權人（你）同意以 Apache-2.0 另行授權 | 與 JATOS 一致，日後若想回饋上游較單純 |
+
+搬移的那一半不匯入 `libopensesame`（GPL），所以技術上兩條路都走得通；這是著作權人的選擇，不是我能代決的。
+
+## D9（提）搬移時測試一併搬，行為以測試鎖住
+
+`opensesame-mcp/tests/` 中針對 JATOS client 的測試隨程式一起複製，先求在新套件內全綠，再開始泛化。
+順序固定為「原樣搬 → 測試綠 → 泛化」，避免搬移與改行為混在同一個 commit 裡無法分辨。
+
+新增模組的匯入採「套件相對匯入＋`except ImportError` 的絕對匯入」兩種並存
+（`opensesame-osweb-mcp` 的 BUG-019：以腳本啟動 server 時 `__package__` 為空）。
+`pyproject.toml` 維持全 ASCII。

@@ -1,0 +1,194 @@
+# jatos-study (delta — add-jatos-study-toolset)
+
+## ADDED Requirements
+
+### Requirement: The toolset is script-type agnostic and stops at the deployment layer
+
+The toolset SHALL operate on any JATOS study regardless of how its components were authored, and SHALL
+limit itself to four capabilities: packaging a study, checking it statically, deploying it to JATOS, and
+retrieving its results.
+
+The toolset SHALL NOT generate study scripts and SHALL NOT execute a study to test its task logic. Script
+generation and testing belong to a toolset dedicated to each script type, as `opensesame-osweb-mcp` is for
+OpenSesame/OSWeb (owner's ruling, 2026-12-14). JATOS itself requires only that a component is an HTML file
+that loads `jatos.js`; a deployment layer that knew more than that about a study would have to be extended
+for every new script type.
+
+#### Scenario: No tool depends on an authoring framework
+
+- WHEN the package's declared dependencies are inspected
+- THEN they SHALL NOT include `opensesame-core`, `opensesame-extension-osweb`, or any other authoring framework
+
+#### Scenario: No tool runs a study
+
+- WHEN the toolset's tool list is inspected
+- THEN no tool SHALL launch a browser or execute a component's script
+
+### Requirement: A study source directory is an unpacked JATOS study archive
+
+A **study source directory** SHALL consist of exactly one JAS file (`*.jas`, JSON, schema `"version": "3"`)
+and exactly one study assets directory whose name equals the JAS file's `data.dirName`. This is the layout
+a `.jzip` has when unpacked.
+
+The study source directory is the hand-over interface between a script-type toolset and this toolset. Using
+JATOS's own archive layout, rather than a manifest format of our own, means a study exported from the JATOS
+GUI and every official example study is already a valid input, and there is no second description of a study
+to keep in step with JATOS.
+
+#### Scenario: An official example is a valid source directory
+
+- WHEN an official JATOS example archive is unpacked into an empty directory
+- THEN that directory SHALL be accepted as a study source directory without modification
+
+#### Scenario: Two JAS files are rejected
+
+- WHEN a directory contains more than one `*.jas` file
+- THEN `check_jatos_study` SHALL report an error naming both files
+
+#### Scenario: The assets directory name must match dirName
+
+- WHEN the JAS file's `data.dirName` is `abc` and the only subdirectory is named `xyz`
+- THEN `check_jatos_study` SHALL report an error stating both names
+
+### Requirement: Study and component identity is carried by the source, never generated at packaging
+
+The JAS file SHALL carry a `data.uuid` for the study and a `uuid` for every entry of `data.componentList`,
+and component uuids SHALL be distinct within a study. `build_jatos_study` and `import_jatos_study` SHALL NOT
+generate a missing identity.
+
+The study uuid decides which JATOS study a deployment updates; an identity generated at packaging differs on
+the next deployment and on another machine, so the overwrite gate could never match. JATOS pairs components
+by uuid during an in-place update; a component without a stable uuid is created anew on every import while
+the previous one turns inactive, and a participant who started before the update has later data refused.
+
+#### Scenario: Import refuses a study without identity before any request
+
+- WHEN `import_jatos_study` is given a source directory whose JAS file has no `data.uuid`
+- THEN it SHALL refuse without sending any network request
+- AND the refusal SHALL name the missing field and the file it belongs in
+
+#### Scenario: A component without uuid is an error
+
+- WHEN one entry of `data.componentList` has no `uuid`
+- THEN `check_jatos_study` SHALL report an error naming that component's title
+
+#### Scenario: Duplicate component uuids are an error
+
+- WHEN two entries of `data.componentList` share a `uuid`
+- THEN `check_jatos_study` SHALL report an error naming both components
+
+### Requirement: Packaging is deterministic and changes nothing but the build identifier
+
+`build_jatos_study` SHALL produce a `.jzip` from a study source directory. Packaging the same source twice
+SHALL yield byte-identical archives. Apart from the build identifier defined below, the packaged JAS file and
+assets SHALL equal the source.
+
+A packaging step that silently rewrote a study would put this toolset back in the business of knowing about
+script types. Determinism lets a deployment record state exactly which content went out.
+
+#### Scenario: Repeated packaging is byte-identical
+
+- WHEN `build_jatos_study` runs twice on an unchanged source directory
+- THEN the two archives SHALL have the same SHA-256
+
+#### Scenario: Unpack and repack preserves content
+
+- WHEN an archive is unpacked, packaged with `build_jatos_study`, and unpacked again
+- THEN every asset file SHALL be byte-identical to the original
+- AND the JAS files SHALL differ only in the build identifier
+
+### Requirement: Every package carries a build identifier the study can read
+
+`build_jatos_study` SHALL compute a build identifier from the content of the JAS file and the assets, and
+SHALL make it available to the running study under the reserved study-input key `jatos_mcp_build_id`. The
+tool response SHALL return the same identifier.
+
+After an in-place update, participants who started earlier still run the previous version and write into the
+same component, so results can only be told apart by an identifier recorded with the data. This toolset
+cannot record it per result for an arbitrary script: recording `jatos_mcp_build_id` in the result data is the
+responsibility of the script-type toolset. `check_jatos_study` SHALL warn when no asset refers to the key.
+
+#### Scenario: The identifier changes with content
+
+- WHEN one asset file changes by one byte
+- THEN the build identifier SHALL change
+
+#### Scenario: A study that never reads the identifier draws a warning
+
+- WHEN no file in the assets directory contains `jatos_mcp_build_id`
+- THEN `check_jatos_study` SHALL report a warning, not an error
+
+### Requirement: Static checks separate what JATOS rejects from what cannot be seen statically
+
+`check_jatos_study` SHALL return `errors` and `warnings` as separate lists, and SHALL report `ok: true`
+exactly when `errors` is empty.
+
+Errors SHALL cover conditions that make the study undeployable or broken on arrival: the JAS file is missing,
+duplicated, unparseable or does not satisfy the JAS schema; identity is missing or duplicated; a component's
+`htmlFilePath` does not exist inside the assets directory or resolves outside it; the assets directory name
+differs from `data.dirName`.
+
+Warnings SHALL cover `jatos.js` wiring that a static scan cannot settle: a component's HTML does not load
+`jatos.js`; no asset calls a function that submits result data or uploads a result file; no asset calls a
+function that ends the study or starts another component; an asset is loaded by absolute path or plain
+`http://`.
+
+Wiring findings are warnings because authoring frameworks wrap the `jatos.*` calls inside their own
+libraries, where a textual scan does not find them. A warning is not a runtime verdict: whether a study
+actually delivers data is established by running it, which is outside this toolset.
+
+#### Scenario: Official examples pass without errors
+
+- WHEN `check_jatos_study` runs on an unpacked official example study
+- THEN `errors` SHALL be empty
+
+#### Scenario: A missing component file is an error
+
+- WHEN a component's `htmlFilePath` names a file absent from the assets directory
+- THEN `errors` SHALL name the component and the missing path
+
+#### Scenario: A path escaping the assets directory is an error
+
+- WHEN a component's `htmlFilePath` is `../other/index.html`
+- THEN `errors` SHALL report it and `ok` SHALL be `false`
+
+#### Scenario: Missing wiring is a warning
+
+- WHEN a component's HTML contains no reference to `jatos.js`
+- THEN `warnings` SHALL name that component and `ok` SHALL remain `true`
+
+### Requirement: Deployment keeps every gate of the OpenSesame client
+
+`import_jatos_study` SHALL enforce, with the same order and fail-closed behaviour as
+`opensesame-osweb-mcp`'s `jatos_import_study`: the human-opened deployment capability gate; the identity
+gate; the overwrite gate requiring an explicit `overwrite_study_id` that matches the server's study of the
+same uuid; refusal of a locked study before import; a second explicit confirmation for a large content
+change. Overwriting an existing study SHALL be an in-place update and SHALL NOT issue a DELETE.
+
+These behaviours were established against real servers and real studies. Generalising the input from one
+script type to any study is no reason to re-decide them.
+
+#### Scenario: A closed deployment gate refuses before packaging
+
+- WHEN `JATOS_ALLOW_DEPLOY` is not `1` or `true` in the server's start-up environment
+- THEN `import_jatos_study` SHALL refuse without creating a `.jzip` and without any network request
+
+#### Scenario: An existing study is not overwritten without an explicit target
+
+- WHEN the server already holds a study with the source's uuid and `overwrite_study_id` is not given
+- THEN `import_jatos_study` SHALL refuse and SHALL state the existing study's id
+
+### Requirement: Batch, batch-session and group-session state is read-only
+
+The toolset SHALL NOT provide any tool that creates, modifies or deletes a batch, a batch session or a group
+session. This is a policy, not a consequence of the API: JATOS REST v1.1.0 supports these writes.
+
+Condition assignment and multi-participant studies keep their live state in the batch and group sessions;
+changing that state from outside changes an experiment while participants are in it. A study with
+`groupStudy: true` SHALL still be packaged, checked, deployed and have its results retrieved like any other.
+
+#### Scenario: A group study deploys without session tools
+
+- WHEN a source directory with `groupStudy: true` is imported
+- THEN the import SHALL succeed under the same gates as any other study
+- AND the tool list SHALL contain no tool that writes a batch or session
