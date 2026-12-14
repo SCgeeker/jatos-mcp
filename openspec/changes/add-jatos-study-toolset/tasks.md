@@ -53,7 +53,8 @@
   OSWeb（study 193，seed_from＋就地更新，component 4→4）、jsPsych Builder 4.4.0（`DIRNAME_MISMATCH` 為警告、打包在 `experiment_0.1.0/`）、
   lab.js builder（使用者自己的匯出，study 206）：check 零錯誤、adopt 保留身分、匯入與覆蓋維持 id／uuid／component、打包位元組可重現。
   直接重匯原生檔也會就地覆蓋，但 studyInput 被清成 null（D5 的實證）。
-  - [ ] 4.6a 未確認：lab.js builder 第二次匯出是否真的換新 uuid（原始碼顯示會；需第二份匯出實測）
+  - [x] 4.6a lab.js builder 第二次匯出同一 study：assets 相同，但 study／component／batch uuid 全換新（實測證實）。
+    adopt 進既有來源後覆蓋，仍是 study 206（1 component）；直接匯入原生檔則成為新 study 207，dirName 被 JATOS 改名為 `study_2`。
 
 ## 5. `check_jatos_study`
 - [x] 5.1 錯誤級各項（design D3），每項一個壞掉的 fixture（`tests/test_check.py`）
