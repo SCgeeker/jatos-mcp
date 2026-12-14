@@ -2,3 +2,5 @@
 __pycache__/
 .pytest_cache/
 *.jzip
+# Official JATOS example studies used as test fixtures (Apache-2.0, see tests/fixtures/examples/README.md)
+!tests/fixtures/examples/*.jzip

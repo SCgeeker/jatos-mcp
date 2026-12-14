@@ -38,15 +38,17 @@
       稽核紀錄改為 `JATOS_MCP_AUDIT_LOG`／`~/.jatos-mcp/audit.jsonl`（與搬移分開提交）
 
 ## 4. `build_jatos_study`
-- [ ] 4.1 來源目錄 → `.jzip`；同樣輸入兩次打包位元組相同
-- [ ] 4.2 寫入 `build_id`（依 0.5／design D5）
-- [ ] 4.3 round-trip：`potato_compass.jzip` 解開 → 打包 → 再解開，`.jas` 與 assets 內容相同
-- [ ] 4.4 官方範例 Hello World、jsPsych Go/NoGo、SurveyJS 問卷、2048 同樣 round-trip（先確認各範例授權可入庫）
+- [x] 4.1 來源目錄 → `.jzip`；同樣輸入兩次打包位元組相同（`src/jatos_mcp/build.py`）
+- [x] 4.2 寫入 `build_id`（依 design D5 的提案；0.5 尚待確認）
+- [x] 4.3 round-trip：`potato_compass.jzip` 解開 → 打包 → 再解開，`.jas` 與 assets 內容相同
+- [x] 4.4 官方範例 round-trip。官方已無 jsPsych Go/NoGo，改用 jsPsych 7 Simple Reaction Time；
+  入庫：Hello World、jsPsych 7、SurveyJS、2048、Drawing（2 component＋上傳檔）、Group Chat（group study）。
+  JATOS_examples 為 Apache-2.0（`tests/fixtures/examples/README.md`）。另以 `JATOS_EXAMPLES_DIR` 跑全部 27 個範例：全過
 
 ## 5. `check_jatos_study`
-- [ ] 5.1 錯誤級四項（design D3），每項一個壞掉的 fixture
-- [ ] 5.2 警告級四項，每項一個 fixture；確認 4.3／4.4 的官方範例**零錯誤**
-- [ ] 5.3 記錄官方範例各自觸發哪些警告——這是「接線檢查只能是警告」的實證
+- [x] 5.1 錯誤級各項（design D3），每項一個壞掉的 fixture（`tests/test_check.py`）
+- [x] 5.2 警告級各項，每項一個 fixture；官方範例**零錯誤**
+- [x] 5.3 官方範例各自觸發的警告見 `evidence-build-check.md`
 
 ## 6. `import_jatos_study`（泛化）
 - [ ] 6.1 輸入改為 study 來源目錄；閘門順序與拒絕訊息沿用

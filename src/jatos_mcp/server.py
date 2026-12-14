@@ -818,6 +818,55 @@ def list_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", ba
         return {"ok": False, "error": _jatos_exc_text(e), **jf}
 
 
+# ── Packaging and static checks (openspec: add-jatos-study-toolset, tasks 4-5) ──
+# Local only: no network, no deploy gate involved.  The logic lives in check.py / build.py so
+# that the CLI can share it (tasks 8.2).  Imports are inside the functions with the relative /
+# absolute fallback, because the server is launched as a script (BUG-019).
+
+@mcp.tool()
+def check_jatos_study(source_dir: str) -> dict:
+    """Static deployment-layer check of a JATOS study, for any script type.
+
+    source_dir: a study source directory = one .jas file plus the study assets directory named
+    by data.dirName (an unpacked .jzip; every study exported from JATOS has this shape).
+
+    errors: what JATOS would reject or what is broken on arrival (.jas missing/duplicated/invalid,
+    missing study or component uuid, duplicate component uuid, htmlFilePath missing or escaping the
+    assets directory, dirName mismatch, more than one top-level directory, symlinks).
+    warnings: jatos.js wiring a text scan cannot settle (component HTML without jatos.js, no call
+    that submits data, no call that ends the study, absolute or http:// resources, no asset reading
+    jatos_mcp_build_id). Frameworks such as OSWeb, lab.js or PsychoJS wrap jatos.* calls, so a
+    warning is not a verdict; running the study belongs to the script-type toolset.
+    Returns ok (true iff no errors), errors, warnings, study, components, wiring, summary.
+    """
+    try:
+        from .check import check_jatos_study as _check
+    except ImportError:
+        from check import check_jatos_study as _check
+    return _check(source_dir)
+
+
+@mcp.tool()
+def build_jatos_study(source_dir: str, out_path: str = "") -> dict:
+    """Package a study source directory into a .jzip, deterministically.
+
+    source_dir: one .jas + the assets directory. out_path: where to write the .jzip
+    (default: <source_dir>.jzip next to the source directory).
+
+    Refuses a source that check_jatos_study reports errors for; never generates a study or
+    component uuid. The only change to the content is the build identifier: 12 hex characters
+    derived from the .jas and every asset, written into the study input under
+    jatos_mcp_build_id (scripts read jatos.studyInput.jatos_mcp_build_id and should record it
+    with each result so data from before and after an in-place update can be told apart).
+    Same source -> same bytes (same sha256). Returns jzip_path, sha256, build_id, study_uuid,
+    component_uuids, asset counts, warnings.
+    """
+    try:
+        from .build import build_jatos_study as _build
+    except ImportError:
+        from build import build_jatos_study as _build
+    return _build(source_dir, out_path)
+
 
 def _covered_sources(path: str) -> list:
     """指紋涵蓋的檔案：與 `path` 同目錄的所有 `.py`，依檔名排序。
