@@ -213,6 +213,12 @@ def _merged_jas(src: StudySource, exp_jas: dict | None, export_assets: Path,
     else:
         exp_comps = _jas_from_assets(export_assets, components, "")["data"]["componentList"]
     src_comps = src.components
+    active = [i for i, c in enumerate(src_comps) if c.get("active", True) is not False]
+    if component_map is None and len(exp_comps) != len(src_comps) and len(exp_comps) == len(active):
+        # A JATOS export keeps components that earlier imports turned inactive (JATOS never
+        # deletes them).  Native exports only know the live ones, so pair with the active
+        # components in order; the inactive ones are reported as dropped and stay inactive online.
+        component_map = active
     if component_map is None:
         if len(exp_comps) != len(src_comps):
             raise AdoptRefused(

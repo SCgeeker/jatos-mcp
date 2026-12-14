@@ -34,7 +34,9 @@ PsychoPy、SurveyJS、PsyToolkit 沒有 `.jas`，而且全部把 studyInput 寫�
 |---|---|
 | 整個 assets 目錄；每個 component 的 `htmlFilePath`、`title`、componentInput（匯出器把執行參數放這裡，如 OSWeb） | study 的 `uuid`、`title`、`dirName`、studyInput、`batchList` 與其他所有屬性；每個 component 的 `uuid`、`active`、`reloadable`、`comments` |
 
-component 依位置配對；數量不同就拒絕，除非給 `component_map`（每個匯出 component 對應的來源索引，`null`＝新 component）。
+component 依位置配對；數量不同但與來源中 **active** 的 component 數相同時，依序與 active 的配對
+（JATOS 匯出帶著先前匯入轉成 inactive 的 component，原生匯出不知道它們；本機 study 193 即 1 active＋3 inactive）；
+其餘數量不同就拒絕，除非給 `component_map`（每個匯出 component 對應的來源索引，`null`＝新 component）。
 來源沒有 `.jas` 時一次性建立（有 `.jas` 的匯出補齊缺的 uuid；沒有的依 `components` 或唯一的 HTML 檔），之後固定。
 合併結果先在暫存區檢查，零錯誤才換入來源；舊的 `.jas` 與 assets 留在 `<source>.adopt-backup/`。
 `study_title` 只在建立時使用；`title` 不取自匯出，因為 jsPsych Builder 的標題帶版本號，而標題是就地更新的內容量級比對依據。

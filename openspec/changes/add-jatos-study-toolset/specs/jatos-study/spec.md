@@ -89,7 +89,9 @@ directory, with or without a JAS file). Adoption SHALL merge the export into the
 export supplies the assets and, per component, `htmlFilePath`, `title` and the component input; the source
 keeps the study `uuid`, `title`, `dirName`, study input, batch list and every other study property, and per
 component the `uuid`, `active`, `reloadable` and `comments`. Components SHALL pair by position; when the
-component counts differ, adoption SHALL be refused unless the caller supplies an explicit mapping. The source
+counts differ but the export's count equals the number of the source's active components, they SHALL pair with
+the active ones in order (a JATOS export keeps the components earlier imports turned inactive, which native
+exports do not know); otherwise adoption SHALL be refused unless the caller supplies an explicit mapping. The source
 SHALL be changed only if the merged study has no errors.
 
 When the source directory has no JAS file, adoption SHALL create it once, from the export's JAS file with any

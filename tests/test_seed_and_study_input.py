@@ -224,3 +224,26 @@ def test_study_not_online_yet(server, tmp_path):
 def test_unreadable_source(server, tmp_path):
     r = srv.check_jatos_study_input(URL, "tok", str(tmp_path / "missing"))
     assert r["ok"] is False and "cannot read" in r["error"]
+
+
+def test_seed_with_inactive_components_pairs_with_active_ones(tmp_path):
+    """Local JATOS 3.11.2 (study 193): the seed had 1 active + 3 inactive components left by
+    earlier native imports; the OSWeb export has 1.  Pair with the active one, no map needed."""
+    seed = tmp_path / "online.jzip"
+    jatos_export(seed)
+    with zipfile.ZipFile(seed) as zf:
+        jas = json.loads(zf.read("jatos_study.jas"))
+        files = {n: zf.read(n) for n in zf.namelist() if not n.endswith("jas")}
+    live = jas["data"]["componentList"][0]
+    stale = [{**live, "uuid": f"cccccccc-0000-4000-8000-00000000000{i}", "active": False,
+              "htmlFilePath": "old.html", "title": f"stale {i}"} for i in range(3)]
+    jas["data"]["componentList"] = [stale[0], stale[1], live, stale[2]]
+    with zipfile.ZipFile(seed, "w") as zf:
+        zf.writestr("jatos_study.jas", json.dumps(jas))
+        for n, b in files.items():
+            zf.writestr(n, b)
+    r = build_jatos_study(str(tmp_path / "src"), str(tmp_path / "o.jzip"),
+                          adopt_from=str(osweb_export(tmp_path / "e.jzip")), seed_from=str(seed))
+    assert r["ok"], r
+    assert r["component_uuids"] == [ONLINE_COMP_UUID]
+    assert r["adopt"]["dropped_source_components"] == ["stale 0", "stale 1", "stale 2"]
