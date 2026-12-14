@@ -306,6 +306,133 @@ script type to any study is no reason to re-decide them.
 - WHEN the server already holds a study with the source's uuid and `overwrite_study_id` is not given
 - THEN `import_jatos_study` SHALL refuse and SHALL state the existing study's id
 
+### Requirement: Deployment accepts only a converted study source
+
+`import_jatos_study` SHALL take a study source directory and SHALL refuse, before any network request,
+an input that is a file (a `.jzip` or other archive) or a directory for which `check_jatos_study` reports
+an error. The refusal SHALL say how to convert the export: adopt it into a long-lived source with
+`build_jatos_study(adopt_from=...)`, seeded from the study's JATOS export when the study is already online.
+
+Native exporters do not keep identity: lab.js and jsPsych Builder mint new study and component uuids on
+every export, and OSWeb writes no component uuid (verified on JATOS 3.11.2, 2026-12-14). Importing such an
+export directly creates a second study or adds components and turns the running ones inactive. The owner
+ruled (2026-12-14) that deployment must confirm the study has been converted first.
+
+When the source's uuid is not on the server but a study with the same title is, `import_jatos_study`
+SHALL refuse unless `confirm_new_study` is true. A new uuid under a title already in use is what an
+unconverted re-export looks like once unpacked, and letting it through splits one study's data in two.
+
+#### Scenario: An archive is refused with conversion help
+
+- WHEN `import_jatos_study` is given the path of a `.jzip`
+- THEN it SHALL refuse without any network request
+- AND the refusal SHALL name `build_jatos_study` and `adopt_from`
+
+#### Scenario: A source with check errors is refused
+
+- WHEN the source's `.jas` lacks a component uuid
+- THEN `import_jatos_study` SHALL refuse without any network request and list the errors
+
+#### Scenario: A new uuid under an existing title is refused
+
+- WHEN no study on the server has the source's uuid and one has the same title
+- THEN `import_jatos_study` SHALL refuse without any write request and name that study
+- AND with `confirm_new_study` true it SHALL create a new study
+
+### Requirement: An in-place update pairs components by uuid and protects running components
+
+When the study exists, `import_jatos_study` SHALL pair source and online components by uuid and SHALL
+report which are matched, added, and deactivated. Settings maintained on the server SHALL be preserved for
+the study and for **every** matched component. An update that would deactivate a component that is active
+online SHALL be refused unless `confirm_content_change` is true; the refusal SHALL name the component.
+
+JATOS turns an online component absent from the import inactive and keeps its results (verified on JATOS
+3.11.2 with real data, 2026-12-14). A participant who is in that component when it turns inactive has later
+data refused, which is the one way an update harms a running study. Adding a component harms nobody and
+needs no extra confirmation. The content-magnitude confirmation SHALL use measures that exist for any
+script type: the title, the number of active components, and the total size of the assets; it SHALL be
+skipped when the online build identifier equals the local one.
+
+#### Scenario: A multi-component study updates in place
+
+- WHEN a two-component source is imported over the same two components
+- THEN both component ids SHALL be unchanged and both SHALL stay active
+
+#### Scenario: Deactivating an active component needs confirmation
+
+- WHEN the server has an active component whose uuid is not in the source
+- THEN the update SHALL be refused without any write request and SHALL name that component
+- AND with `confirm_content_change` true the component SHALL become inactive, not deleted
+
+#### Scenario: Identical content needs no confirmation
+
+- WHEN the online study input carries the local build identifier
+- THEN `content_check` SHALL be `identical` and no content confirmation SHALL be required
+
+### Requirement: An update never replaces a differing study input silently
+
+Before writing, `import_jatos_study` SHALL compare the server's study input with the source's (ignoring the
+reserved build identifier). When they differ it SHALL refuse unless `confirm_study_input_change` is true,
+and the refusal SHALL list the differing keys and name `check_jatos_study_input(write_back=True)` as the way
+to keep the server's value. The study input SHALL NOT be among the settings carried over from the server.
+
+An overwrite replaces the online study input wholesale with the `.jas` value, and `keepProperties=true`
+would keep it only by dropping the new build identifier (both verified on JATOS 3.11.2). Since the source
+owns the study input, the choice between the two values is the researcher's and has to be made knowingly.
+
+#### Scenario: An online edit blocks the update
+
+- WHEN the server's study input has a key the source lacks
+- THEN the update SHALL be refused without any write request and the server's value SHALL be unchanged
+
+#### Scenario: The source wins when confirmed
+
+- WHEN the same update is repeated with `confirm_study_input_change` true
+- THEN the online study input SHALL equal the source's plus the build identifier
+
+### Requirement: Results can be retrieved without assuming their format
+
+`export_jatos_result_files` SHALL write every component result's data and every uploaded result file
+unchanged, in the layout of the JATOS results archive, and SHALL write an index with one row per component
+result naming the study result, worker, state, batch and the **component** (id, uuid, title). It SHALL
+verify batch ownership as `export_jatos_results` does, SHALL refuse an archive with an entry that would be
+written outside the output directory, and SHALL report component results listed in the metadata for which
+the archive holds no content.
+
+`export_jatos_results` flattens rows that are JSON objects into one CSV, which fits OSWeb. Other libraries
+submit CSV, a single JSON document or plain text, or upload audio, video and images; none of that can be
+flattened, and in a multi-component study a result means nothing without knowing which component produced it.
+
+#### Scenario: Data that is not JSON is preserved
+
+- WHEN a component result's data is CSV text
+- THEN the written `data.txt` SHALL be byte-identical to it
+
+#### Scenario: Uploaded files are retrieved
+
+- WHEN a component result has an uploaded file
+- THEN that file SHALL be written under the result's `files/` directory and listed in the index
+
+#### Scenario: Every result names its component
+
+- WHEN the archive holds results of two components
+- THEN each index row SHALL carry the component id and uuid of its result
+
+### Requirement: The command line cannot deploy
+
+The command-line entry SHALL expose packaging, checking, read-only server queries and result retrieval
+through the same functions as the MCP tools, and SHALL NOT provide any command that imports, updates or
+deletes a study on a JATOS server.
+
+The deployment gate is hard on the MCP server because `JATOS_ALLOW_DEPLOY` comes from the environment the
+host started the server with. On a command line, whoever has a shell sets the variable on the same line,
+so the same gate would look identical and stop nothing (owner's ruling, 2026-12-14).
+
+#### Scenario: Import is not a command
+
+- WHEN the command line is invoked with `import`
+- THEN it SHALL exit with a usage error and send no request
+
 ### Requirement: Batch, batch-session and group-session state is read-only
 
 The toolset SHALL NOT provide any tool that creates, modifies or deletes a batch, a batch session or a group

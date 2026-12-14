@@ -185,3 +185,29 @@ JATOS 1.1.0 可經 REST 完整讀寫 batch 與 session；不提供寫入工具�
 新增模組的匯入採「套件相對匯入＋`except ImportError` 的絕對匯入」兩種並存
 （`opensesame-osweb-mcp` 的 BUG-019：以腳本啟動 server 時 `__package__` 為空）。
 `pyproject.toml` 維持全 ASCII。
+
+## D10（定）部署只收已轉換的來源；同標題新 uuid 須確認
+
+**使用者裁定（2026-12-14）：匯入前需要確認待匯入的腳本已經轉換。**
+
+「已轉換」在工具裡落成三道檢查，前兩道不發任何請求：
+
+1. 輸入必須是**目錄**。給 `.jzip` 或其他檔案一律拒絕——原生匯出就是以檔案形式存在的。
+2. 目錄必須通過 `check_jatos_study`（零錯誤）。OSWeb 的原生匯出沒有 component uuid，會在這裡被擋。
+3. lab.js 與 jsPsych Builder 的原生匯出解開後**通過得了**前兩道（它們帶著完整但每次都換新的 uuid）。
+   能辨認它們的訊號在伺服器上：uuid 查無此 study、標題卻已存在。此時拒絕，除非 `confirm_new_study=True`。
+
+第 3 道擋不住「標題也改了的重新匯出」；那種情況會新建一個 study，與原生工具自己的行為相同，沒有變糟。
+來源目錄裡不寫「已轉換」標記檔：標記可以被複製，而身分是否穩定只有對照伺服器才知道。
+
+## D11（定）就地更新的 component 與 study input
+
+- component 以 uuid 配對，不再要求「恰好一個 active component」。會**停用線上 active component** 時歸入
+  `confirm_content_change`（作答中受試者後續送往該 component 的資料會被拒收）；新增 component 不需確認。
+- 「線上設定保留」清單拿掉 `studyInput`：它屬於來源（D5）。伺服器與來源不同時須
+  `confirm_study_input_change=True`，或先以 `check_jatos_study_input(write_back=True)` 寫回來源。
+- 保留值寫進**打包後**的 `.jas`（`build_source(jas_overrides=…)`），在 build_id 算完之後套用：
+  build_id 只由來源決定，不隨目標伺服器上的設定而變；來源檔不被匯入修改。
+- 量級指標改為與類型無關的三項（標題、active component 數、assets 總大小，後者讀
+  `GET /studies/{id}/assets/structure?flatten=true`）；線上 `jatos_mcp_build_id` 與本地相同時視為相同、不比。
+

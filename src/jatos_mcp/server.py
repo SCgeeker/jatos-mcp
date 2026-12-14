@@ -789,6 +789,66 @@ def export_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", 
 
 
 @mcp.tool()
+def export_jatos_result_files(url: str, token: str = "", study_uuid_or_id: str = "", out_dir: str = "",
+                              batch_id: str = "", state: str = "") -> dict:
+    """下載某 JATOS study 的結果並**原樣**解開：每筆 component result 的 data.txt 與上傳檔案，
+    外加一份索引。適用任何腳本類型。
+
+    export_jatos_results 把結果攤平成一張 CSV，前提是每列是一個 JSON 物件（OSWeb 的形狀）。
+    其他函式庫可能送出 CSV、單一 JSON 文件、純文字，或以 jatos.uploadResultFile 上傳錄音、
+    錄影、圖檔——本工具不解析也不轉換，原樣寫出。
+
+    out_dir 內的結構與 JATOS 的結果封存相同：study_result_<id>/comp-result_<id>/data.txt 與
+    .../files/<檔名>，另有 metadata.json（封存自帶、原樣）、index.json、index.csv。
+    索引每列是一筆 component result，標明 study_result_id、worker、studyState、batch、
+    **component_id／component_uuid／component_title**（多 component 的 study 靠這個分辨資料屬於哪一頁）、
+    data_file、上傳檔案清單。
+
+    batch_id：只取該 batch（歸屬由本工具驗證，見 export_jatos_results）。state：只留該 studyState
+    的結果（FINISHED 等；client-side 過濾）。唯讀：只發 GET 與取結果的 POST，不刪除、不改動伺服器。
+    回傳 out_dir、index_json、index_csv、各項計數、component_results_without_content
+    （metadata 有列、封存裡卻沒有任何內容的 component result），以及 JATOS 欄位。
+    """
+    import httpx
+    try:
+        from .results_archive import ArchiveRefused, unpack_results_archive
+    except ImportError:
+        from results_archive import ArchiveRefused, unpack_results_archive
+    url = _jatos_base(url)
+    nulls = {"study_id": None, "study_uuid": None, "run_url": None, "jatos_gui_url": None,
+             "run_url_error": None}
+    if not out_dir:
+        return {"ok": False, "error": "out_dir is required: the directory to unpack the results into",
+                **nulls}
+    token, _cred_err = _resolve_jatos_token(url, token)
+    if _cred_err:
+        return {"ok": False, "error": _cred_err, **nulls}
+    resolved = _jatos_resolve_study(url, token, study_uuid_or_id, batch_id=batch_id, with_run_url=False)
+    jf = {k: resolved.get(k) for k in nulls}
+    if not resolved.get("ok"):
+        return {"ok": False, "error": resolved.get("error", "study not found"), **jf}
+    try:
+        params, sel_err = _jatos_result_selector(
+            url, token, resolved["study_id"], resolved["study_uuid"], batch_id)
+        if sel_err:
+            return {"ok": False, "error": sel_err, **jf}
+        # component 標題只是索引的輔助欄：讀不到就留空，不影響匯出
+        detail, _detail_err = _jatos_study_detail(url, token, resolved["study_id"])
+        titles = {c.get("id"): c.get("title") for c in (detail or {}).get("components", [])}
+        r = httpx.post(f"{url}/jatos/api/v1/results",
+                       headers={"Authorization": f"Bearer {token}", "Accept": "application/zip"},
+                       params=params, timeout=300)
+        r.raise_for_status()
+        summary = unpack_results_archive(r.content, out_dir, state_filter=state,
+                                         component_titles=titles)
+        return {"ok": True, **jf, **summary}
+    except ArchiveRefused as e:
+        return {"ok": False, "error": f"results archive refused: {e}", **jf}
+    except Exception as e:
+        return {"ok": False, "error": _jatos_exc_text(e), **jf}
+
+
+@mcp.tool()
 def list_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", batch_id: str = "") -> dict:
     """發現某 JATOS study 有哪些結果可下載：POST /results/metadata → 彙整 result_total、
     by_state（各 studyState 計數）、worker_count、一行 summary。JATOS 欄位隨附；不 throw。"""

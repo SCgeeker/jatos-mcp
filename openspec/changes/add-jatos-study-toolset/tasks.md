@@ -57,25 +57,36 @@
 - [x] 5.3 官方範例各自觸發的警告見 `evidence-build-check.md`
 
 ## 6. `import_jatos_study`（泛化）
-- [ ] 6.1 輸入改為 study 來源目錄；閘門順序與拒絕訊息沿用
-- [ ] 6.2 **待查**：多 component study 就地更新時，JATOS 如何處理來源中已不存在的線上 component（本機 JATOS 實測，先於規範）
-- [ ] 6.3 依 6.2 的結果寫入規範，再實作多 component 的配對與線上設定保留
-- [ ] 6.4 內容量級比較改為「標題、component 數、assets 總大小」
+- [x] 6.1 輸入改為 study 來源目錄；閘門順序與拒絕訊息沿用（`import_jatos_study`，`tests/test_import_jatos_study.py` 47 例）
+- [x] 6.1b **已轉換閘**（使用者裁定，2026-12-14）：給檔案或 check 有錯誤的來源一律在發請求前拒絕並說明如何收編；
+      伺服器上無此 uuid 但有同標題 study 時拒絕，除非 `confirm_new_study=True`
+- [x] 6.2 多 component study 就地更新時，來源中已不存在的線上 component 轉 inactive、結果保留、可用原 uuid 復活
+      （本機 3.11.2 以真實資料實測，2026-12-14）
+- [x] 6.3 規範與實作：依 uuid 配對（matched／added／deactivated）；每個沿用 component 的線上設定都保留；
+      會停用線上 active component 時須 `confirm_content_change=True`
+- [x] 6.4 內容量級比較改為「標題、active component 數、assets 總大小」；線上 build_id 與本地相同時不比
 - [x] 6.5 就地更新後線上 `studyInput` 會整份換成 `.jas` 值（原始碼＋本機 3.11.2 實測；design D5 (b)）
 - [x] 6.6a `check_jatos_study_input`：匯入前比對伺服器與來源的 studyInput，可 `write_back`（只發 GET）
-- [ ] 6.6b `import_jatos_study` 的 pre-flight 呼叫 6.6a，有差異需明示確認
+- [x] 6.6b `import_jatos_study` 的 pre-flight 比對 study input，有差異須 `confirm_study_input_change=True`；
+      study input 不再列入「線上設定保留」（它屬於來源）
+- [ ] 6.7 opensesame-mcp 延後的 25 個部署測試：行為已由 6.1 的新測試涵蓋，對照表見 `tests/PORTING.md`；
+      OSWeb 專屬的（orig.osexp 比對、cycle 數）不搬
 
 ## 7. 取回資料的擴充
-- [ ] 7.1 結果資料不假設格式：每筆 component result 原樣存檔，另附 metadata
-- [ ] 7.2 上傳檔案：`POST /jatos/api/v1/results/files`
-- [ ] 7.3 匯出結果標明每筆的 component（多 component study 必需）
+- [x] 7.1 結果資料不假設格式：`export_jatos_result_files` 原樣寫出每筆 component result 的 data.txt，附 metadata.json 與索引
+- [x] 7.2 上傳檔案：一併取回。實作用 `POST /jatos/api/v1/results`（data＋files＋metadata 同一份封存），
+      不另打 `/results/files`——索引需要 metadata 才能標出 component
+- [x] 7.3 索引每列標明 component id／uuid／title（`index.json`、`index.csv`）。
+      `export_jatos_results` 的 CSV 欄位未動（另有實機封存測試依賴其欄位順序）
 
 ## 8. CLI（依 0.4）
-- [ ] 8.1 `build`、`check`、`status`、`studies`、`url`、`batches`、`results`
-- [ ] 8.2 CLI 與 MCP 共用同一組函式，不各寫一份
+- [x] 8.1 `src/jatos_mcp/cli.py`：`check`、`build`、`status`、`studies`、`url`、`batches`、`results`、
+      `export-results`、`export-files`、`export-study`、`check-input`；**沒有部署指令**（測試鎖住）
+- [x] 8.2 CLI 與 MCP 共用同一組函式，不各寫一份
 
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
 - [ ] 9.1 四個官方範例：`check` 零錯誤 → `build` → `import`（全新）→ 受試連結可開啟
 - [ ] 9.2 其中一個改動後再次 `import`（就地更新）：study id、連結、既有結果不變
 - [ ] 9.3 人工作答一次後 `export_jatos_results` 取回該筆資料
-- [ ] 9.4 更新 `jatos-mcp/README.md` 的狀態與用法
+- [x] 9.4 更新 `jatos-mcp/README.md` 的狀態與用法
+- [ ] 9.5 泛化後的 `import_jatos_study` 尚未在真實 JATOS 上跑過（本機實測用的是泛化前的流程與手動匯入）

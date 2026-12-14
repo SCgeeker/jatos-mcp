@@ -31,7 +31,17 @@ generalises deployment (tasks section 6); they are listed here so none is lost s
   `os.pathsep`, `;` on Windows) kept outside the repository. Never commit real participant data:
   this fork is public.
 
-## Deferred tests
+## Deferred tests: how they were covered
+
+The import tool was generalised rather than ported, so the deferred tests were rewritten against a
+study source directory in `tests/test_import_jatos_study.py` instead of copied. Behaviour covered
+there: capability gate, overwrite gate (missing and mismatched id), fail-closed pre-flight, in-place
+update without DELETE, study-code link and null link, URL normalisation, JATOS error body, missing
+id resolved by uuid, `ok` never true without a study id, audit and token redaction, no credential
+resolution in import. Not carried over because they are OSWeb- or OpenSesame-specific:
+`test_varscan_path_works_in_script_mode` and the four `osexp://` resource tests.
+
+The original names, for reference:
 
 ### `test_credential_resolution.py`
 - `test_import_study_does_not_resolve_credentials`

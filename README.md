@@ -1,7 +1,7 @@
 # jatos-mcp — JATOS 的 AI client 工具集（MCP／CLI）
 
-> **狀態：唯讀的 JATOS client 已搬入（連線、study 清單、受試連結、batch 唯讀、結果匯出）。**
-> 打包、檢查、部署尚未實作。進度見
+> **狀態：打包、檢查、部署、取回資料四項都已實作，測試全數通過。**
+> 泛化後的部署工具尚未在真實 JATOS 上驗收（tasks 9.5）。進度見
 > [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)。
 > 授權：Apache-2.0（見本目錄 `LICENSE`）。
 
@@ -9,16 +9,20 @@
 cd jatos-mcp
 uv sync
 uv run pytest
-uv run python src/jatos_mcp/server.py   # 啟動 MCP server（stdio）
+uv run python src/jatos_mcp/server.py            # MCP server（stdio）
+uv run python src/jatos_mcp/cli.py --help        # 命令列（不含部署）
 ```
 
-結果匯出測試預設跑合成封存。要以真實 JATOS results zip 本機驗證，把檔案放在 repo **之外**再指定路徑
-（多個檔以 `;`（Windows）或 `:` 分隔）；本 fork 公開，真實受試者資料不得提交：
+| MCP 工具 | 作用 | 會改動伺服器 |
+|---|---|---|
+| `check_jatos_study`、`build_jatos_study` | 靜態檢查；打包（可收編原生匯出） | 否 |
+| `import_jatos_study` | 部署：全新匯入或就地更新 | **是**（須人開 `JATOS_ALLOW_DEPLOY`） |
+| `check_jatos_study_input`、`export_jatos_study` | 匯入前比對 study input；下載 study 的 JATOS 匯出 | 否 |
+| `get_jatos_status`、`list_jatos_studies`、`get_jatos_study_url`、`list_jatos_batches` | 連線、清單、受試連結、batch | 否 |
+| `list_jatos_results`、`export_jatos_results`、`export_jatos_result_files` | 結果探索；攤平成 CSV；原樣取回資料與上傳檔案 | 否 |
 
-```powershell
-$env:JATOS_MCP_RESULTS_ZIP = "D:\data\jatos_results_a.zip;D:\data\jatos_results_b.zip"
-uv run pytest tests/test_jatos_results_export.py
-```
+部署只接受**已轉換的 study 來源目錄**：原生匯出（lab.js、jsPsych Builder、OSWeb…）請先用
+`build_jatos_study(adopt_from=…)` 收編，否則會被拒絕。命令列沒有部署指令，是刻意的（design D6）。
 
 本目錄存放在 JATOS 原始碼 fork 的 `claude/project-thread-p6nmbp` 分支上，
 與 JATOS 本體（Scala／Java，sbt 建置）**互不相依**：不進 `build.sbt`、不改 `app/`、`modules/`、`conf/`。
