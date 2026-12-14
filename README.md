@@ -12,6 +12,14 @@ uv run pytest
 uv run python src/jatos_mcp/server.py   # 啟動 MCP server（stdio）
 ```
 
+結果匯出測試預設跑合成封存。要以真實 JATOS results zip 本機驗證，把檔案放在 repo **之外**再指定路徑
+（多個檔以 `;`（Windows）或 `:` 分隔）；本 fork 公開，真實受試者資料不得提交：
+
+```powershell
+$env:JATOS_MCP_RESULTS_ZIP = "D:\data\jatos_results_a.zip;D:\data\jatos_results_b.zip"
+uv run pytest tests/test_jatos_results_export.py
+```
+
 本目錄存放在 JATOS 原始碼 fork 的 `claude/project-thread-p6nmbp` 分支上，
 與 JATOS 本體（Scala／Java，sbt 建置）**互不相依**：不進 `build.sbt`、不改 `app/`、`modules/`、`conf/`。
 fork 內的 `jatos-api.yaml` 與 `modules/gui/conf/gui.routes` 是本工具集查證端點的權威依據。
