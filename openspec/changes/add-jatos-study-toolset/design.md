@@ -25,6 +25,23 @@ my-study/
 代價：`.jas` 的 `studyInput`／`componentInput` 是「JSON 文字塞在字串裡」，人手編輯不舒服。
 各腳本工具集產生它，不是人手寫，所以接受。
 
+**收編原生匯出（adopt；2026-12-14 評估後加入）**：原生工具幾乎都不保留身分——lab.js、jsPsych Builder
+每次匯出都換新 uuid（後者 dirName 與標題還帶版本號），OSWeb 保留 study uuid 但不寫 component uuid，
+PsychoPy、SurveyJS、PsyToolkit 沒有 `.jas`，而且全部把 studyInput 寫成 `null`。所以來源目錄是長期存在、
+守住身分與 studyInput 的那一份，原生匯出只是送進來的素材：`build_jatos_study(adopt_from=…)` 把匯出併入來源。
+
+| 取自匯出 | 取自來源 |
+|---|---|
+| 整個 assets 目錄；每個 component 的 `htmlFilePath`、`title`、componentInput（匯出器把執行參數放這裡，如 OSWeb） | study 的 `uuid`、`title`、`dirName`、studyInput、`batchList` 與其他所有屬性；每個 component 的 `uuid`、`active`、`reloadable`、`comments` |
+
+component 依位置配對；數量不同就拒絕，除非給 `component_map`（每個匯出 component 對應的來源索引，`null`＝新 component）。
+來源沒有 `.jas` 時一次性建立（有 `.jas` 的匯出補齊缺的 uuid；沒有的依 `components` 或唯一的 HTML 檔），之後固定。
+合併結果先在暫存區檢查，零錯誤才換入來源；舊的 `.jas` 與 assets 留在 `<source>.adopt-backup/`。
+`study_title` 只在建立時使用；`title` 不取自匯出，因為 jsPsych Builder 的標題帶版本號，而標題是就地更新的內容量級比對依據。
+
+同一個 study 只能有一個部署者：OSWeb 的「Publish to JATOS」與本工具集的部署不可交替使用（前者會覆蓋 studyInput、
+`endRedirectUrl` 並換掉 component）。這條屬部署規範，於步驟 4 寫入。
+
 ## D2（定，沿用）身分寫在來源裡，打包時不臨時產生
 
 `.jas` 的 `data.uuid` 與每個 component 的 `uuid` 是必填。缺任何一個，`check_jatos_study` 報錯、

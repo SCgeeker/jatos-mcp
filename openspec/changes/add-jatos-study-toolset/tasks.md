@@ -45,6 +45,10 @@
   入庫：Hello World、jsPsych 7、SurveyJS、2048、Drawing（2 component＋上傳檔）、Group Chat（group study）。
   JATOS_examples 為 Apache-2.0（`tests/fixtures/examples/README.md`）。另以 `JATOS_EXAMPLES_DIR` 跑全部 27 個範例：全過
 
+- [x] 4.5 收編原生匯出（design D1 adopt）：`build_jatos_study(adopt_from=…)`；身分、studyInput、batchList 由來源持有；
+  component 依位置配對、數量不同需 `component_map`；無 `.jas` 時一次性建立（`tests/test_adopt.py`）
+- [ ] 4.6 以真實原生匯出驗收 adopt（lab.js、jsPsych Builder、OSWeb 各一份重匯出）——本機產生，不入公開庫
+
 ## 5. `check_jatos_study`
 - [x] 5.1 錯誤級各項（design D3），每項一個壞掉的 fixture（`tests/test_check.py`）
 - [x] 5.2 警告級各項，每項一個 fixture；官方範例**零錯誤**

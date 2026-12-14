@@ -43,9 +43,11 @@ import zipfile
 from pathlib import Path
 
 try:
+    from .adopt import AdoptRefused, adopt_into_source
     from .check import check_source
     from .study_source import BUILD_ID_KEY, STUDY_INPUT_KEYS, StudySource, iter_asset_files, load_source
 except ImportError:  # started as a script: no parent package (BUG-019)
+    from adopt import AdoptRefused, adopt_into_source  # type: ignore[no-redef]
     from check import check_source  # type: ignore[no-redef]
     from study_source import (  # type: ignore[no-redef]
         BUILD_ID_KEY, STUDY_INPUT_KEYS, StudySource, iter_asset_files, load_source,
@@ -190,15 +192,35 @@ def build_source(src: StudySource, out_path: str | Path | None = None) -> dict:
     }
 
 
-def build_jatos_study(source_dir: str, out_path: str = "") -> dict:
-    """Package a study source directory into a deterministic .jzip.  Never raises."""
+def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
+                      component_map: list | None = None, components: list[dict] | None = None,
+                      study_title: str = "") -> dict:
+    """Package a study source directory into a deterministic .jzip.  Never raises.
+
+    With ``adopt_from`` (a native export: .jzip or folder), the export is first merged into
+    ``source_dir`` (see adopt.py), which keeps the study's identity and study input; the
+    source is created on first use.  ``component_map``, ``components`` and ``study_title``
+    only apply to adoption.
+    """
+    adopted = None
     try:
+        if adopt_from:
+            adopted = adopt_into_source(source_dir, adopt_from, component_map=component_map,
+                                        components=components, study_title=study_title)
+        elif component_map is not None or components or study_title:
+            raise BuildRefused("component_map, components and study_title only apply with adopt_from.")
         result = build_source(load_source(source_dir), out_path or None)
-    except BuildRefused as exc:
-        return {"ok": False, "error": str(exc)}
+    except (BuildRefused, AdoptRefused) as exc:
+        out = {"ok": False, "error": str(exc)}
+        if adopted is not None:
+            out["adopt"] = adopted
+        return out
     except Exception as exc:  # never throw out of a tool handler
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    if adopted is not None:
+        result["adopt"] = adopted
     result["summary"] = (f"{result['study_title']}: built {Path(result['jzip_path']).name} "
                          f"(build_id {result['build_id']}, {result['asset_files']} asset files, "
-                         f"{len(result['warnings'])} warnings)")
+                         f"{len(result['warnings'])} warnings)"
+                         + (f"; adopted {Path(adopt_from).name} into the source" if adopted else ""))
     return result

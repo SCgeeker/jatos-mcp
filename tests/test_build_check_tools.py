@@ -30,7 +30,7 @@ def script_mode_server():
         yield mod
     finally:
         sys.modules.pop("server_script_mode_build", None)
-        for name in ("build", "check", "study_source"):
+        for name in ("adopt", "build", "check", "study_source"):
             sys.modules.pop(name, None)
         if added:
             sys.path.remove(pkg_dir)
@@ -54,3 +54,13 @@ def test_script_mode_calls(script_mode_server, tmp_path):
     r = script_mode_server.build_jatos_study(str(src), str(tmp_path / "a.jzip"))
     assert r["ok"] is True, r
     json.dumps(r)  # tool results must be JSON-serialisable
+
+
+def test_script_mode_adopt(script_mode_server, tmp_path):
+    folder = tmp_path / "exp"
+    folder.mkdir()
+    (folder / "index.html").write_text("<script src='jatos.js'></script>")
+    r = script_mode_server.build_jatos_study(str(tmp_path / "src"), str(tmp_path / "a.jzip"),
+                                             adopt_from=str(folder), study_title="T")
+    assert r["ok"] is True, r
+    assert r["adopt"]["first_time"] is True

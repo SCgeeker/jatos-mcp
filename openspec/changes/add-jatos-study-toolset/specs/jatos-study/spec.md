@@ -54,7 +54,8 @@ to keep in step with JATOS.
 
 The JAS file SHALL carry a `data.uuid` for the study and a `uuid` for every entry of `data.componentList`,
 and component uuids SHALL be distinct within a study. `build_jatos_study` and `import_jatos_study` SHALL NOT
-generate a missing identity.
+generate a missing identity while packaging or deploying. The only exception is adoption (below), which creates
+a missing identity once and writes it into the source directory, where it stays.
 
 The study uuid decides which JATOS study a deployment updates; an identity generated at packaging differs on
 the next deployment and on another machine, so the overwrite gate could never match. JATOS pairs components
@@ -76,6 +77,48 @@ the previous one turns inactive, and a participant who started before the update
 
 - WHEN two entries of `data.componentList` share a `uuid`
 - THEN `check_jatos_study` SHALL report an error naming both components
+
+### Requirement: A native export is adopted into the source, which keeps identity and study input
+
+`build_jatos_study` SHALL accept an explicit `adopt_from` argument naming a native export (a `.jzip` or a
+directory, with or without a JAS file). Adoption SHALL merge the export into the study source directory: the
+export supplies the assets and, per component, `htmlFilePath`, `title` and the component input; the source
+keeps the study `uuid`, `title`, `dirName`, study input, batch list and every other study property, and per
+component the `uuid`, `active`, `reloadable` and `comments`. Components SHALL pair by position; when the
+component counts differ, adoption SHALL be refused unless the caller supplies an explicit mapping. The source
+SHALL be changed only if the merged study has no errors.
+
+When the source directory has no JAS file, adoption SHALL create it once, from the export's JAS file with any
+missing uuid filled in, or for an export without a JAS file from the components the caller names (or its only
+HTML file). Identity created this way is written to the source and SHALL NOT be regenerated later.
+
+Native exporters do not keep identity: lab.js builder and jsPsych Builder write new study and component uuids
+on every export, OSWeb writes no component uuid, PsychoPy, SurveyJS and PsyToolkit write no JAS file, and all
+of them write a null study input (evaluation of 2026-12-14). Importing such an export directly creates a new
+study or a new component on each update and clears the study input; the source directory is therefore the
+long-lived copy that owns identity and study input, and a native export is material merged into it.
+
+#### Scenario: A re-export keeps the study's identity
+
+- WHEN the source holds study uuid S and component uuid C, and an export with fresh uuids is adopted
+- THEN the source SHALL still hold S and C
+- AND its assets and component pages SHALL be those of the export
+
+#### Scenario: Study input survives adoption
+
+- WHEN the source's study input is `{"conditions":["a","b"]}` and the export's is null
+- THEN after adoption the source's study input SHALL be `{"conditions":["a","b"]}`
+
+#### Scenario: A changed component count needs a mapping
+
+- WHEN the export has two components and the source has one, and no mapping is given
+- THEN adoption SHALL be refused and the source SHALL be unchanged
+
+#### Scenario: An OSWeb export gets a component uuid once
+
+- WHEN an export without a component uuid is adopted into an empty directory and then a later export is adopted
+- THEN the first adoption SHALL write a component uuid into the source
+- AND the second adoption SHALL keep that uuid while taking the new `htmlFilePath`
 
 ### Requirement: Packaging is deterministic and changes nothing but the build identifier
 

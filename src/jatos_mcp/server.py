@@ -848,7 +848,9 @@ def check_jatos_study(source_dir: str) -> dict:
 
 
 @mcp.tool()
-def build_jatos_study(source_dir: str, out_path: str = "") -> dict:
+def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
+                      component_map: list[int | None] | None = None,
+                      components: list[dict] | None = None, study_title: str = "") -> dict:
     """Package a study source directory into a .jzip, deterministically.
 
     source_dir: one .jas + the assets directory. out_path: where to write the .jzip
@@ -861,12 +863,25 @@ def build_jatos_study(source_dir: str, out_path: str = "") -> dict:
     with each result so data from before and after an in-place update can be told apart).
     Same source -> same bytes (same sha256). Returns jzip_path, sha256, build_id, study_uuid,
     component_uuids, asset counts, warnings.
+
+    adopt_from: a NATIVE export (.jzip or folder) from lab.js, jsPsych Builder, OSWeb, or a plain
+    folder (PsychoPy, SurveyJS, hand-written). Native exporters do not keep identity (new uuids
+    per export, no component uuid, studyInput null), so never import them directly over a
+    running study: adopt them. The export's assets and per-component htmlFilePath/title/
+    componentInput replace the source's; study uuid, component uuids, title, dirName,
+    studyInput, batchList and other settings stay as in source_dir. This WRITES source_dir
+    (previous files kept in <source_dir>.adopt-backup/) and only if the result has no errors.
+    Components pair by position; if counts differ pass component_map (per export component:
+    source index to inherit from, or null = new component). If source_dir has no .jas yet it is
+    created once (from the export's .jas, filling missing uuids; or for a folder without .jas
+    from components=[{"title", "html_file_path"}] or its only HTML file, titled study_title).
     """
     try:
         from .build import build_jatos_study as _build
     except ImportError:
         from build import build_jatos_study as _build
-    return _build(source_dir, out_path)
+    return _build(source_dir, out_path, adopt_from=adopt_from, component_map=component_map,
+                  components=components, study_title=study_title)
 
 
 def _covered_sources(path: str) -> list:
