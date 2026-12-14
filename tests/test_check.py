@@ -79,7 +79,9 @@ def test_dirname_mismatch_with_two_dirs_is_error(tmp_path):
 
 @pytest.mark.parametrize("name", ["study_assets", "bad name", "a:b"])
 def test_dirname_rejected_by_jatos(tmp_path, name):
-    src = make_source(tmp_path / "s", data={"dirName": name})
+    # The folder gets a portable name: Windows cannot create "a:b" (the one failure on csc's
+    # machine). The single folder is read as the assets directory under dirName either way.
+    src = make_source(tmp_path / "s", data={"dirName": name}, dir_name="assets_folder")
     assert "DIRNAME_INVALID" in codes(check_jatos_study(str(src))["errors"])
 
 
