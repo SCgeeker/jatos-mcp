@@ -47,6 +47,8 @@ class FakeJatos:
         self.next_id = 100
         self.fail = set()          # 'meta' | 'orig' | 'structure' | 'study_patch' | 'component_patch' | 'props'
         self.ignore_jas = set()    # 模擬 JATOS 不從 .jas 讀取的欄位（study 與 component 共用名稱集合）
+        self.import_body = None    # 設定後，匯入成功時改回這個 body（模擬不帶 id 的回應）
+        self.hide_from_list = False  # 模擬匯入後 studies/properties 查不到
 
     # ── 伺服器狀態建構 ─────────────────────────────────────
     def add_study(self, uuid, *, title="existing", components=None, orig=None, pool=(),
@@ -58,10 +60,13 @@ class FakeJatos:
                  "allowPreview": False, "groupStudy": False,
                  "locked": locked, "components": [], "orig": orig,
                  # pool：檔名清單（大小預設 100 bytes）或 {檔名: 大小}
-                 "pool": dict(pool) if isinstance(pool, dict) else {n: 100 for n in pool}}
+                 "pool": dict(pool) if isinstance(pool, dict) else {n: 100 for n in pool},
+                 # assets：{相對路徑: 大小}；有值時 assets/structure 回這份（任何腳本類型的 study）
+                 "assets": None}
         study.update(props)
         for c in (components or []):
             study["components"].append({"id": self._nid(), "uuid": c["uuid"],
+                                        "title": c.get("title"),
                                         "active": c.get("active", True),
                                         "comments": c.get("comments"),
                                         "reloadable": c.get("reloadable", False),
@@ -93,8 +98,11 @@ class FakeJatos:
         self.log.append(("GET", path, params, None))
         parts = path.strip("/").split("/")
         if path == "/jatos/api/v1/studies/properties":
+            if "list" in self.fail:
+                return Resp(500, body={"error": "boom"})
             return Resp(body={"apiVersion": "1.1.0",
-                              "data": [{"id": s["id"], "uuid": s["uuid"], "title": s["title"]}
+                              "data": [] if self.hide_from_list else
+                                      [{"id": s["id"], "uuid": s["uuid"], "title": s["title"]}
                                        for s in self.studies.values()]})
         if path == "/jatos/api/v1/results/metadata":
             if "meta" in self.fail:
@@ -123,6 +131,9 @@ class FakeJatos:
             if tail == "assets/structure":
                 if "structure" in self.fail:
                     return Resp(500, body={"error": "boom"})
+                if s.get("assets") is not None:
+                    files = [{"path": n, "type": "file", "size": size} for n, size in s["assets"].items()]
+                    return Resp(body={"apiVersion": "1.1.0", "data": files})
                 files = [{"path": f"pool/{n}", "type": "file", "size": size} for n, size in s["pool"].items()]
                 files.append({"path": "orig.osexp", "type": "file"})
                 return Resp(body={"apiVersion": "1.1.0", "data": files})
@@ -135,8 +146,13 @@ class FakeJatos:
         self.log.append(("POST", path, params, None))
         if path != "/jatos/api/v1/study":
             return Resp(404, body={"error": f"unrouted POST {path}"})
+        if "import" in self.fail:
+            return Resp(500, body={"code": "IO_ERROR", "message": "cross-device rename failed"})
         data = files["study"][1].read()
-        return self._import(data)
+        resp = self._import(data)
+        if self.import_body is not None:
+            resp._body = self.import_body
+        return resp
 
     def patch(self, url, json=None, content=None, **k):
         path = urlparse(url).path
@@ -168,10 +184,11 @@ class FakeJatos:
     # ── 匯入語意 ───────────────────────────────────────────
     def _import(self, data):
         zf = zipfile.ZipFile(io.BytesIO(data))
-        info = json.loads(zf.read("info.jas"))["data"]
+        names = zf.namelist()
+        jas_name = next(n for n in names if n.endswith(".jas") and "/" not in n)
+        info = json.loads(zf.read(jas_name))["data"]
         uuid = info["uuid"]
         base = info["dirName"]
-        names = zf.namelist()
         orig = zf.read(f"{base}/orig.osexp").decode("utf-8") if f"{base}/orig.osexp" in names else None
         pool = {n.split("/pool/", 1)[1]: len(zf.read(n)) for n in names if "/pool/" in n}
         s = self.study_by_uuid(uuid)
@@ -194,7 +211,7 @@ class FakeJatos:
                 match = {"id": self._nid(), "uuid": uc.get("uuid") or f"random-{self.next_id}"}
             else:
                 current.remove(match)
-            match.update({"active": uc.get("active", True),
+            match.update({"title": uc.get("title"), "active": uc.get("active", True),
                           "comments": None if "comments" in self.ignore_jas else uc.get("comments"),
                           "reloadable": False if "reloadable" in self.ignore_jas else uc.get("reloadable", False),
                           "componentInput": uc.get("componentInput")})
@@ -205,5 +222,7 @@ class FakeJatos:
         s["components"] = new_list
         s["orig"] = orig
         s["pool"] = pool
+        s["assets"] = {n[len(base) + 1:]: len(zf.read(n)) for n in names
+                       if n.startswith(base + "/") and not n.endswith("/")}
         return Resp(201 if created else 200,
                     body={"apiVersion": "1.1.0", "data": {"id": s["id"], "uuid": uuid, "title": s["title"]}})

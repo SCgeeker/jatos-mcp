@@ -1001,6 +1001,676 @@ def check_jatos_study_input(url: str, token: str = "", source_dir: str = "",
             "summary": summary}
 
 
+def _jatos_result_summary(url: str, token: str, study_uuid: str) -> tuple:
+    """該 study 目前有幾筆結果 → `(total, by_state, error)`；取不到回 `(None, None, 錯誤字串)`。
+
+    覆蓋是就地更新（fix-jatos-inplace-update），結果全部保留；但筆數仍決定這是「還沒收案」
+    還是「正在收案」的 study——後者被換掉腳本時，更新前已開始作答的受試者跑的是舊版，
+    資料會混雜兩個版本。**0 筆與 47 筆是完全不同的決定**，所以覆蓋確認訊息與稽核都要有它。
+
+    筆數是 advisory：**取不到絕不改變閘門判斷**（兩個方向都不得），故一律吞例外回
+    `(None, None, 訊息)`，由呼叫端決定怎麼措辭。
+
+    端點與 `list_jatos_results` 相同，但**刻意走 GET 而非 POST**（該路徑兩種方法都有）。
+    覆蓋閘的拒絕路徑有一條不變式：零網路寫入，而規範與測試是以「不得發出 POST」
+    作為它的代理判準。這裡要查的是筆數，用 GET 就能查——為了一個唯讀查詢去鬆綁
+    那條斷言，等於用一個安全保證換一段訊息文字。
+    """
+    import httpx
+    from collections import Counter
+
+    try:
+        r = httpx.get(
+            f"{url}/jatos/api/v1/results/metadata",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            params={"studyUuid": study_uuid},
+            timeout=30,
+        )
+        r.raise_for_status()
+        body = r.json()
+        studies = body.get("data", []) if isinstance(body, dict) else (body or [])
+        rows = studies[0].get("studyResults", []) if studies else []
+        return len(rows), dict(Counter(x.get("studyState") for x in rows)), None
+    except Exception as e:
+        return None, None, _jatos_exc_text(e)
+
+
+def _overwrite_cost_text(total, by_state, err) -> str:
+    """覆蓋確認訊息裡的結果筆數句。取不到時明說取不到，**不得暗示 0**。
+
+    覆蓋是就地更新，結果全部保留（fix-jatos-inplace-update）；筆數仍要講，因為它決定這是
+    「還沒收案的 study」還是「正在收案的 study」——後者被換掉腳本的後果完全不同。
+    """
+    if total is None:
+        return f"⚠️ 無法取得該 study 目前的結果筆數（{err}）。就地更新不會刪除任何結果。"
+    if total == 0:
+        return "該 study 目前有 0 筆結果。"
+    detail = "、".join(f"{n} 筆 {st}" for st, n in (by_state or {}).items())
+    return (f"該 study 目前有 **{total} 筆結果**（{detail}），更新會全部保留；"
+            f"但更新前已開始作答的受試者跑的是舊版腳本，資料會混雜兩個版本。")
+
+
+
+
+def _jatos_study_detail(url: str, token: str, study_id) -> tuple:
+    """GET /studies/{id}/properties?withComponentProperties=true → (detail, error)。唯讀、不 raise。"""
+    import httpx
+    try:
+        r = httpx.get(f"{url}/jatos/api/v1/studies/{study_id}/properties",
+                      headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                      params={"withComponentProperties": "true"}, timeout=15)
+        if r.status_code >= 400:
+            return None, _jatos_http_error(r, "讀取 study 設定失敗")
+        body = r.json()
+        data = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(data, dict) or not isinstance(data.get("components"), list):
+            return None, "study 設定的回應格式不符預期（缺 components）"
+        return data, None
+    except Exception as e:
+        return None, _jatos_exc_text(e, "讀取 study 設定失敗")
+
+
+def _magnitude_differs(local: int, remote: int) -> bool:
+    """量級差異：兩邊皆 0 否；一邊 0 另一邊非 0 是；否則比值 <0.5 或 >2。"""
+    if local == 0 and remote == 0:
+        return False
+    if local == 0 or remote == 0:
+        return True
+    ratio = local / remote
+    return ratio < 0.5 or ratio > 2
+
+
+
+def _same_setting(actual, expected) -> bool:
+    """讀回值與預期值是否相同；JSON 文字與物件視為可比較。"""
+    import json
+    if actual == expected:
+        return True
+    try:
+        a = json.loads(actual) if isinstance(actual, str) else actual
+        b = json.loads(expected) if isinstance(expected, str) else expected
+        return a == b
+    except (TypeError, ValueError):
+        return False
+
+
+# ── import_jatos_study：泛化部署（add-jatos-study-toolset tasks §6）──────────────
+# 由 opensesame-mcp 的 `jatos_import_study` 泛化而來。閘門順序、fail-closed、就地更新、
+# 線上設定保留、稽核全數沿用；改變的只有三件事：
+#   (1) 輸入是 study 來源目錄（任何腳本類型、任意數量的 component），不是 .osexp。
+#   (2) studyInput 屬於來源（design D5）：不再把線上值寫回，改為匯入前比對、有差異須明示確認。
+#   (3) 來源必須是「已轉換」的（使用者裁定，2026-12-14）：原生匯出（lab.js、jsPsych Builder、
+#       OSWeb…）每次匯出身分都不同，直接匯入會在伺服器上長出新的 study 或新的 component。
+
+# 來源（.jas）不表達、由研究者在 JATOS 上維護的設定。就地更新會把它們改寫成 .jas 的值，
+# 故把線上值寫進打包後的 .jas 由 JATOS 在同一次匯入中套用。studyInput 不在此列（見上 (2)）。
+_JATOS_PRESERVED_STUDY_FIELDS = ("endRedirectUrl", "studyEntryMsg", "comments",
+                                 "linearStudy", "allowPreview", "groupStudy")
+_JATOS_PRESERVED_COMPONENT_FIELDS = ("comments", "reloadable")
+_JATOS_BOOL_FIELDS = {"linearStudy", "allowPreview", "groupStudy", "reloadable"}
+
+
+def _jatos_component_plan(detail: dict, source_components: list) -> dict:
+    """線上 component 與來源 component 以 uuid 配對 → matched／added／deactivated。
+
+    JATOS 就地更新時以 uuid 配對 component：來源沒有的線上 component 轉為 inactive（結果保留，
+    本機 3.11.2 實測），來源多出來的新建。**被停用的 active component** 是唯一會傷到作答中
+    受試者的情況——他們後續送往該 component 的資料會被拒收——所以單獨列出並要求再確認。
+    """
+    online = [c for c in detail.get("components", []) if isinstance(c, dict)]
+    by_uuid = {c.get("uuid"): c for c in online}
+    src_uuids = [c.get("uuid") for c in source_components]
+    matched = [{"uuid": u, "id": by_uuid[u].get("id"), "title": sc.get("title"),
+                "was_active": bool(by_uuid[u].get("active", True))}
+               for u, sc in zip(src_uuids, source_components) if u in by_uuid]
+    added = [{"uuid": u, "title": sc.get("title")}
+             for u, sc in zip(src_uuids, source_components) if u not in by_uuid]
+    deactivated = [{"uuid": c.get("uuid"), "id": c.get("id"), "title": c.get("title")}
+                   for c in online if c.get("uuid") not in src_uuids and c.get("active", True)]
+    return {"matched": matched, "added": added, "deactivated": deactivated,
+            "online_active": sum(1 for c in online if c.get("active", True))}
+
+
+def _jatos_settings_to_preserve(detail: dict, source_data: dict, plan: dict) -> dict:
+    """線上值 ≠ 來源值、且線上值非 null 者，列為要帶過就地更新的設定。
+
+    回 {"study": {欄位: 值}, "components": {component uuid: {欄位: 值}}}。
+    """
+    def _src(obj: dict, key: str):
+        return obj.get(key, False if key in _JATOS_BOOL_FIELDS else None)
+
+    study = {}
+    for key in _JATOS_PRESERVED_STUDY_FIELDS:
+        if key not in detail:
+            continue
+        remote = detail.get(key)
+        if remote is None or remote == _src(source_data, key):
+            continue
+        study[key] = remote
+    online = {c.get("uuid"): c for c in detail.get("components", []) if isinstance(c, dict)}
+    source = {c.get("uuid"): c for c in (source_data.get("componentList") or [])}
+    components = {}
+    for m in plan["matched"]:
+        rc, sc = online.get(m["uuid"], {}), source.get(m["uuid"], {})
+        kept = {}
+        for key in _JATOS_PRESERVED_COMPONENT_FIELDS:
+            if key not in rc:
+                continue
+            remote = rc.get(key)
+            if remote is None or remote == _src(sc, key):
+                continue
+            kept[key] = remote
+        if kept:
+            components[m["uuid"]] = kept
+    return {"study": study, "components": components}
+
+
+def _jatos_online_assets_size(url: str, token: str, study_id) -> tuple:
+    """GET /studies/{id}/assets/structure?flatten=true → (總位元組數, error)。唯讀、不 raise。"""
+    import httpx
+    try:
+        r = httpx.get(f"{url}/jatos/api/v1/studies/{study_id}/assets/structure",
+                      headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                      params={"flatten": "true"}, timeout=30)
+        if r.status_code >= 400:
+            return None, _jatos_http_error(r, "讀取線上 assets 結構失敗")
+        body = r.json()
+        data = body.get("data") if isinstance(body, dict) else body
+        if not isinstance(data, list):
+            return None, "assets 結構的回應格式不符預期"
+        return sum(int(f.get("size") or 0) for f in data
+                   if isinstance(f, dict) and f.get("type", "file") == "file"), None
+    except Exception as e:
+        return None, _jatos_exc_text(e, "讀取線上 assets 結構失敗")
+
+
+def _jatos_online_build_id(detail: dict):
+    """線上 studyInput 裡的 jatos_mcp_build_id；沒有（非本工具部署或已被 GUI 清掉）回 None。"""
+    try:
+        from .study_source import BUILD_ID_KEY
+    except ImportError:
+        from study_source import BUILD_ID_KEY
+    si = detail.get("studyInput")
+    if isinstance(si, str):
+        try:
+            si = _json.loads(si) if si.strip() else None
+        except ValueError:
+            return None
+    return si.get(BUILD_ID_KEY) if isinstance(si, dict) else None
+
+
+def _jatos_content_check(url: str, token: str, study_id, detail, src, build_id: str,
+                         asset_bytes: int, plan) -> dict:
+    """本地來源與線上版本的比對（advisory 文字＋需再確認的量級觸發條件）。
+
+    status：identical（build_id 相同）／different／unavailable（讀不到線上設定）。
+    量級指標與腳本類型無關：標題、active component 數、assets 總大小；另加「會停用線上 active
+    component」。**build_id 相同時不判斷**；線上沒有 build_id（非本工具部署）時照樣判斷，
+    只是無法說「相同」。
+    """
+    if detail is None:
+        return {"status": "unavailable", "lines": ["無法讀取線上設定，無法比對本地與線上內容。"],
+                "triggers": []}
+    online_bid = _jatos_online_build_id(detail)
+    if online_bid and online_bid == build_id:
+        return {"status": "identical",
+                "lines": [f"本地與線上內容相同（build_id {build_id}）。"], "triggers": []}
+    lines = [f"本地 build_id {build_id}；線上 build_id "
+             f"{online_bid or '（無——非本工具部署，或 studyInput 已在 JATOS 上改過）'}。"]
+    triggers = []
+    local_title, remote_title = src.data.get("title"), detail.get("title")
+    if local_title != remote_title:
+        triggers.append(f"標題不同：本地 {local_title!r}／線上 {remote_title!r}")
+    local_n = sum(1 for c in src.components if c.get("active", True))
+    remote_n = plan["online_active"] if plan else 0
+    lines.append(f"active component 數：本地 {local_n}／線上 {remote_n}。")
+    if _magnitude_differs(local_n, remote_n):
+        triggers.append(f"active component 數差異達量級：本地 {local_n}／線上 {remote_n}")
+    remote_bytes, size_err = _jatos_online_assets_size(url, token, study_id)
+    if remote_bytes is None:
+        lines.append(f"無法取得線上 assets 大小（{size_err}），未比較大小。")
+    else:
+        lines.append(f"assets 總大小：本地 {asset_bytes} bytes／線上 {remote_bytes} bytes。")
+        if _magnitude_differs(asset_bytes, remote_bytes):
+            triggers.append(f"assets 總大小差異達量級：本地 {asset_bytes}／線上 {remote_bytes} bytes")
+    if plan and plan["deactivated"]:
+        listed = "、".join(f"id={c['id']} uuid={c['uuid']}" for c in plan["deactivated"])
+        triggers.append(f"會停用 {len(plan['deactivated'])} 個線上 active component（{listed}）："
+                        "其既有結果保留，但作答中受試者後續送往該 component 的資料會被拒收")
+    return {"status": "different", "lines": lines, "triggers": triggers}
+
+
+def _jatos_plan_lines(detail, detail_err, preserve: dict, plan, end_redirect_url_source) -> str:
+    """覆蓋確認訊息中「將保留的線上設定」與「component 配對」兩段。"""
+    lines = []
+    if detail is None:
+        lines.append(f"無法讀取線上設定（{detail_err}），無法列出將保留的項目。")
+        return "\n".join(lines)
+    kept = [f"study.{k}＝{v!r}" for k, v in preserve["study"].items()
+            if not (k == "endRedirectUrl" and end_redirect_url_source == "parameter")] + \
+           [f"component[{u}].{k}＝{v!r}" for u, d in preserve["components"].items() for k, v in d.items()]
+    lines.append("將保留的線上設定：" + "；".join(kept) if kept else "沒有需要保留的線上設定。")
+    if end_redirect_url_source == "parameter":
+        lines.append(f"將預先置入 endRedirectUrl＝{preserve['study']['endRedirectUrl']!r}"
+                     "（來自 end_redirect_url 參數；線上原為空白）。")
+    if plan is not None:
+        lines.append(f"component 配對（依 uuid）：沿用 {len(plan['matched'])} 個、"
+                     f"新增 {len(plan['added'])} 個、停用 {len(plan['deactivated'])} 個。"
+                     + ("沿用的 component 上，作答中受試者的後續資料不受影響。" if plan["matched"] else ""))
+    return "\n".join(lines)
+
+
+def _jatos_write_back_settings(url: str, token: str, study_id, mismatch: dict, ids: dict) -> dict:
+    """匯入後的後備寫回（.jas 未套用的保留值）→ failed：{"study.欄位"／"component[uuid].欄位": 原值}。"""
+    import httpx
+    hdr = {"Authorization": f"Bearer {token}", "Accept": "application/json",
+           "Content-Type": "application/json"}
+    failed = {}
+    targets = []
+    if mismatch.get("study"):
+        targets.append(("study", f"{url}/jatos/api/v1/studies/{study_id}/properties", mismatch["study"]))
+    for cu, payload in (mismatch.get("components") or {}).items():
+        if payload and ids.get(cu) is not None:
+            targets.append((f"component[{cu}]", f"{url}/jatos/api/v1/components/{ids[cu]}", payload))
+    for label, endpoint, payload in targets:
+        try:
+            r = httpx.patch(endpoint, headers=hdr, json=payload, timeout=30)
+            ok = r.status_code < 400
+        except Exception:
+            ok = False
+        if not ok:
+            failed.update({f"{label}.{k}": v for k, v in payload.items()})
+    return failed
+
+
+_UNCONVERTED_HELP = (
+    "請先轉換再匯入：以 build_jatos_study(source_dir=<長期保存的來源目錄>, adopt_from=<原生匯出>) "
+    "把匯出收編進來源目錄；study 若已在伺服器上，第一次收編請加 seed_from=<export_jatos_study 的匯出>，"
+    "來源才會帶著線上的 study 與 component uuid。之後以該來源目錄呼叫本工具。"
+)
+
+
+@mcp.tool()
+def import_jatos_study(url: str, token: str, source_dir: str, jzip_dir: str = "",
+                       overwrite_study_id: int = 0, confirm_content_change: bool = False,
+                       confirm_study_input_change: bool = False, confirm_new_study: bool = False,
+                       end_redirect_url: str = "") -> dict:
+    """把 study 來源目錄打包成 .jzip 並上傳至 JATOS；study 已存在時**就地更新**，永不刪除。
+    適用任何腳本類型、任意數量的 component。
+
+    source_dir：study 來源目錄（一份 .jas＋assets 目錄），**必須是已轉換的來源**——經
+    build_jatos_study／adopt 收編、身分固定的那一份。不接受 .jzip 或原生匯出檔。
+
+    ── 閘門（依序；任一拒絕皆**零網路寫入**，只有 GET）─────────────────────────
+      閘 1．部署能力：環境變數 ``JATOS_ALLOW_DEPLOY`` 須為 "1"／"true"，由人在啟動 server 時授權。
+      閘 2．已轉換（無網路）：source_dir 須為目錄且 check_jatos_study 零錯誤（study 與每個
+        component 都有 uuid 等）。給檔案（.jzip／.zip）一律拒絕並說明如何轉換。
+      閘 3．覆蓋（pre-flight GET /jatos/api/v1/studies/properties）：
+        - GET 失敗 → fail closed。
+        - 查無同 uuid：全新匯入。但伺服器上已有**同標題**的 study 時拒絕，除非
+          ``confirm_new_study=True``——這是未轉換的重新匯出最常見的樣子（新 uuid、同標題），
+          放行會讓資料分散在兩個 study。
+        - study **鎖定** → 拒絕，請先在 JATOS 網頁解鎖。
+        - ``overwrite_study_id`` 未帶或不符 → 拒絕；訊息說明這次更新會改變什麼。
+        - 已授權但讀不到既有 component／設定 → fail closed。
+      閘 4．studyInput（已授權時）：伺服器與來源的 study input 不同且未帶
+        ``confirm_study_input_change=True`` → 拒絕。就地更新會把線上 study input **整份換成來源的**；
+        要保留線上的修改，先用 check_jatos_study_input(write_back=True) 寫回來源。
+      閘 5．內容量級（已授權時）：build_id 不同，且下列任一成立而未帶
+        ``confirm_content_change=True`` → 拒絕：標題不同、active component 數比 <0.5 或 >2、
+        assets 總大小比 <0.5 或 >2、會停用線上的 active component。
+
+    ── 就地更新做什麼（單一 ``POST /jatos/api/v1/study``，不帶 keepProperties／keepAssets）──
+      **保留**：study id、受試連結與 study code、results、batches（含設定）、batch session，
+        以及研究者在 JATOS 上維護、來源不表達的設定：study 的 endRedirectUrl、studyEntryMsg、
+        comments、linearStudy、allowPreview、groupStudy；每個沿用 component 的 comments、reloadable。
+        這些值寫進打包後的 .jas 由 JATOS 在同一次匯入中套用；匯入後讀回驗證，未生效者才以
+        PATCH 後備（``write_back_patched``）；後備失敗 → ``ok: false`` 並逐項列出。
+      **替換**：線上受試者正在跑的腳本與資源檔（assets 整份替換）、componentInput、
+        study title／description、**studyInput**（含新的 jatos_mcp_build_id）。
+      **component**：以 uuid 配對。沿用者不變；來源多出來的新建；來源沒有的轉 inactive
+        （結果保留，可用原 uuid 重新匯入復活）。
+
+    ── 作答中更新 ───────────────────────────────────────────────────
+      沿用 component 時，更新前開始作答的受試者可繼續送出資料；他們跑的是已載入的舊版，資料與新版
+      寫進同一個 component，須以結果中的 build_id 區分（把 jatos.studyInput.jatos_mcp_build_id
+      寫進每筆結果是各腳本工具集的責任）。作答途中才去抓資源的 study 會拿到新版資源。
+
+    ── endRedirectUrl ───────────────────────────────────────────────
+      預設由人在 JATOS 網頁上自填；``end_redirect_url`` 只在線上值為空白時生效，不覆寫人填的值。
+
+    ── 稽核（JATOS_MCP_AUDIT_LOG，token 一律遮蔽）───────────────────────────
+      refused-capability；refused-unconverted；refused-overwrite（``reason`` 可能為 locked／
+      same-title／study-input／content-change）；deployed；授權覆蓋另記 updated-in-place。
+
+    回傳 study_uuid、study_id、run_url、study_code、jatos_gui_url、build_id、components
+    （matched／added／deactivated）、content_check、study_input_check、preserved_settings、
+    write_back_patched、end_redirect_url_source、notices；失敗時回傳 error（仍帶 JATOS 欄位）。
+    jzip_dir 為空時 .jzip 寫在來源目錄旁。
+    """
+    import httpx
+    try:
+        from .build import BuildRefused, build_source, compute_build_id
+        from .check import check_source
+        from .study_input import diff_study_input, source_study_input
+        from .study_source import iter_asset_files, load_source
+    except ImportError:
+        from build import BuildRefused, build_source, compute_build_id
+        from check import check_source
+        from study_input import diff_study_input, source_study_input
+        from study_source import iter_asset_files, load_source
+
+    audit_args = {"url": url, "token": token, "source_dir": source_dir, "jzip_dir": jzip_dir,
+                  "overwrite_study_id": overwrite_study_id}
+
+    # ── 閘 1：部署能力（先於任何副作用，含 jzip 建立）──────────────
+    if os.environ.get("JATOS_ALLOW_DEPLOY", "").lower() not in ("1", "true"):
+        _audit("import_jatos_study", "refused-capability", audit_args)
+        return _jatos_refusal(
+            "已拒絕部署：環境變數 JATOS_ALLOW_DEPLOY 未設定為 1/true。"
+            "部署至 JATOS 會改變外部伺服器狀態，須由人工在啟動 MCP server 時"
+            "明確設定 JATOS_ALLOW_DEPLOY=1 才能啟用；此為 agent 邊界閘，"
+            "避免未經同意的自動部署。"
+        )
+
+    # ── 閘 2：已轉換（無網路）──────────────────────────────────
+    source_p = Path(source_dir) if source_dir else None
+    if source_p is None or not source_p.is_dir():
+        _audit("import_jatos_study", "refused-unconverted", audit_args)
+        what = "一個檔案（.jzip／原生匯出）" if source_p is not None and source_p.is_file() else "不存在或不是目錄"
+        return _jatos_refusal(
+            f"已拒絕部署：source_dir 是{what}。本工具只部署**已轉換的 study 來源目錄**"
+            "（一份 .jas＋assets 目錄，身分固定）。原生匯出每次匯出的 study／component uuid 都可能不同，"
+            "直接匯入會在伺服器上長出新的 study 或新的 component。" + _UNCONVERTED_HELP)
+    try:
+        src = load_source(source_p)
+        report = check_source(src)
+    except Exception as e:
+        return _jatos_refusal(f"已拒絕部署：無法讀取 study 來源目錄（{type(e).__name__}: {e}）。")
+    if not report["ok"]:
+        _audit("import_jatos_study", "refused-unconverted", audit_args)
+        listed = "\n- ".join(f"[{e.get('code')}] {e.get('message')}" for e in report["errors"])
+        return _jatos_refusal(
+            "已拒絕部署：study 來源目錄未通過 check_jatos_study，不是可部署的已轉換來源。未發出任何網路請求。\n- "
+            + listed + "\n缺少 study 或 component uuid 通常代表這是未經收編的原生匯出。" + _UNCONVERTED_HELP,
+            study_uuid=src.data.get("uuid"))
+    study_uuid = str(src.data.get("uuid"))
+    try:
+        source_input, _si_key, _ = source_study_input(source_p)
+        assets = iter_asset_files(src.assets_dir)
+        build_id = compute_build_id(src.jas, assets)
+        asset_bytes = sum(p.stat().st_size for rel, p in assets if not rel.endswith("/"))
+    except Exception as e:
+        return _jatos_refusal(f"已拒絕部署：無法讀取 study 來源（{type(e).__name__}: {e}）。",
+                              study_uuid=study_uuid)
+
+    jzip_dir_p = Path(jzip_dir).resolve() if jzip_dir else source_p.resolve().parent
+    jzip_p = jzip_dir_p / (source_p.resolve().name + ".jzip")
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+
+    def _resolve_id_by_uuid(target_uuid):
+        """POST 回應未帶 id 時，以 uuid 回查 studies/properties 補齊（回不到則 None）。"""
+        try:
+            rq = httpx.get(f"{url}/jatos/api/v1/studies/properties", headers=headers, timeout=10)
+            rq.raise_for_status()
+            for s in rq.json().get("data", []):
+                if s.get("uuid") == target_uuid:
+                    return s.get("id")
+        except Exception:
+            return None
+        return None
+
+    def _parse_import(resp) -> tuple:
+        # v1.0.1 為 top-level {id, uuid}；API 1.1.0 為 {"apiVersion", "data": {id, uuid, ...}}
+        body = resp.json()
+        data = body.get("data") if isinstance(body, dict) and isinstance(body.get("data"), dict) else body
+        sid = data.get("id", "") if isinstance(data, dict) else ""
+        uid = (data.get("uuid", "") if isinstance(data, dict) else "") or study_uuid
+        if not sid:
+            sid = _resolve_id_by_uuid(uid) or ""
+        return sid, uid
+
+    # 正規化置於能力閘之後、任何網路請求之前；audit_args 保留呼叫端原始輸入。
+    url = _jatos_base(url)
+
+    # ── 閘 3：覆蓋（pre-flight 存在性檢查，fail closed）─────────────
+    try:
+        r_pre = httpx.get(f"{url}/jatos/api/v1/studies/properties", headers=headers, timeout=10)
+        r_pre.raise_for_status()
+        existing_studies = r_pre.json().get("data", [])
+    except Exception as e:
+        return _jatos_refusal(
+            _jatos_exc_text(e, "無法確認 study 是否已存在（pre-flight GET 失敗）"),
+            study_uuid=study_uuid)
+
+    existing = next((s for s in existing_studies if s.get("uuid") == study_uuid), None)
+
+    plan = None
+    detail = detail_err = None
+    content = None
+    si_diff = None
+    preserve = {"study": {}, "components": {}}
+    _n = _by_state = _cnt_err = None
+    notices = []
+    end_redirect_url_source = None
+
+    if existing is None:
+        title = (src.data.get("title") or "").strip().casefold()
+        twins = [s for s in existing_studies
+                 if title and (s.get("title") or "").strip().casefold() == title]
+        if twins and not confirm_new_study:
+            _audit("import_jatos_study", "refused-overwrite", {**audit_args, "reason": "same-title"})
+            listed = "、".join(f"id={s.get('id')} uuid={s.get('uuid')}" for s in twins)
+            return _jatos_refusal(
+                f"已拒絕匯入：伺服器上沒有 uuid 為 {study_uuid} 的 study，但已有**同標題**"
+                f"（{src.data.get('title')!r}）的 study：{listed}。這是未轉換的重新匯出最常見的樣子"
+                "（原生工具每次匯出都換新 uuid），匯入會新建第二個 study、資料分散兩處。\n"
+                "若要更新既有的那一個：" + _UNCONVERTED_HELP + "\n"
+                "若確實要另建一個同標題的新 study，請加上 confirm_new_study=True 重新呼叫。未發出任何寫入請求。",
+                study_uuid=study_uuid)
+    else:
+        existing_id = existing.get("id")
+        # 以下皆為 GET：拒絕路徑的「零網路寫入」不變式不受影響。
+        detail, detail_err = _jatos_study_detail(url, token, existing_id)
+        if detail is not None and detail.get("locked"):
+            _audit("import_jatos_study", "refused-overwrite", {**audit_args, "reason": "locked"})
+            return _jatos_refusal(
+                f"已拒絕更新：study id={existing_id}（title={existing.get('title')!r}）在 JATOS 上處於**鎖定**狀態，"
+                "JATOS 不允許覆蓋鎖定的 study。請先在 JATOS 網頁上解鎖該 study 再重新呼叫。未發出任何寫入請求。",
+                study_uuid=study_uuid)
+        _n, _by_state, _cnt_err = _jatos_result_summary(url, token, study_uuid)
+        if detail is not None:
+            plan = _jatos_component_plan(detail, src.components)
+            preserve = _jatos_settings_to_preserve(detail, src.data, plan)
+            si_diff = diff_study_input(source_input, detail.get("studyInput"))
+        content = _jatos_content_check(url, token, existing_id, detail, src, build_id, asset_bytes, plan)
+
+    # ── endRedirectUrl 政策：預設由人在 JATOS 上自填；參數只填空白、不覆寫人填的值 ──
+    online_url = (detail or {}).get("endRedirectUrl") if existing is not None else None
+    if online_url:
+        end_redirect_url_source = "online"
+        if end_redirect_url and end_redirect_url != online_url:
+            notices.append(f"已忽略 end_redirect_url 參數：JATOS 上已有人填的 endRedirectUrl（{online_url!r}），"
+                           "依政策不覆寫。")
+    elif end_redirect_url:
+        preserve["study"]["endRedirectUrl"] = end_redirect_url   # 原樣傳值，不做 URL 正規化
+        end_redirect_url_source = "parameter"
+
+    if existing is not None:
+        triggers = content["triggers"] if content else []
+        si_differs = bool(si_diff and not si_diff["same"])
+        si_line = ""
+        if si_differs:
+            si_line = ("\n⚠️ study input 不同：就地更新會把線上的整份換成來源的。"
+                       f"只在線上：{si_diff.get('only_on_server', '（非物件）')}；"
+                       f"只在來源：{si_diff.get('only_in_source', '（非物件）')}；"
+                       f"值不同：{si_diff.get('changed', '（非物件）')}。"
+                       "要保留線上的修改，先呼叫 check_jatos_study_input(write_back=True)；"
+                       "要以來源為準，授權時加上 confirm_study_input_change=True。")
+        if not (overwrite_study_id and overwrite_study_id == existing_id):
+            _audit("import_jatos_study", "refused-overwrite", audit_args)
+            confirm_note = ("\n⚠️ 本地與線上內容差異達量級門檻，授權時除 overwrite_study_id 外還須帶 "
+                            "confirm_content_change=True：" + "；".join(triggers)) if triggers else ""
+            return _jatos_refusal(
+                f"已拒絕覆蓋：JATOS 上已存在 study id={existing_id}、"
+                f"title={existing.get('title')!r}，其 uuid 與本地來源相同。\n"
+                "覆蓋是**就地更新**：study id、受試連結、results、batches 與 batch session 都不變，"
+                "但線上受試者正在跑的腳本、資源檔、componentInput 與 study input 會換成本地這份。\n"
+                f"{_overwrite_cost_text(_n, _by_state, _cnt_err)}\n"
+                + "\n".join(content["lines"]) + "\n"
+                + _jatos_plan_lines(detail, detail_err, preserve, plan, end_redirect_url_source)
+                + "".join(f"\n{n}" for n in notices)
+                + si_line + confirm_note
+                + f"\n若確定要更新，請以 overwrite_study_id={existing_id} 重新呼叫。",
+                study_uuid=study_uuid)
+
+        if detail is None:
+            # 已授權，但讀不到既有 component 與設定：無法得知會停用哪些 component、
+            # 也無法保留線上設定、無法比對 study input——fail closed。
+            _audit("import_jatos_study", "refused-overwrite", audit_args)
+            return _jatos_refusal(
+                f"已拒絕更新 study id={existing_id}：無法讀取其 component 與線上設定（{detail_err}）。"
+                "無法判斷哪些 component 會被停用——那會讓作答中受試者的後續資料被拒收，"
+                "也無法保留線上設定。未發出任何寫入請求，請確認連線後重試。",
+                study_uuid=study_uuid)
+
+        if si_differs and not confirm_study_input_change:
+            _audit("import_jatos_study", "refused-overwrite", {**audit_args, "reason": "study-input"})
+            return _jatos_refusal(
+                f"已拒絕更新 study id={existing_id}：伺服器與來源的 study input 不同。" + si_line.strip()
+                + " 未發出任何寫入請求。", study_uuid=study_uuid)
+
+        if triggers and not confirm_content_change:
+            _audit("import_jatos_study", "refused-overwrite", {**audit_args, "reason": "content-change"})
+            return _jatos_refusal(
+                f"已拒絕更新 study id={existing_id}：本地來源與線上版本差異達量級門檻，"
+                "可能不是你要更新的那一份（例如測試版蓋到正式版）。觸發條件：\n- "
+                + "\n- ".join(triggers) + "\n"
+                + "\n".join(content["lines"])
+                + "\n確認無誤後，請加上 confirm_content_change=True 重新呼叫。未發出任何寫入請求。",
+                study_uuid=study_uuid)
+
+    # ── 打包（保留的線上設定寫進打包後的 .jas；來源檔不動）──────────────
+    try:
+        built = build_source(src, jzip_p, jas_overrides=preserve)
+    except BuildRefused as e:
+        return _jatos_refusal(f"jzip creation failed: {e}", study_uuid=study_uuid)
+    except Exception as e:
+        return _jatos_refusal(f"jzip creation failed: {type(e).__name__}: {e}", study_uuid=study_uuid)
+    result = f"{built['jzip_path']} ({built['asset_bytes'] // 1024} KB assets)"
+
+    def _gui(sid):
+        return f"{url}/jatos/user#study/{sid}" if sid else None
+
+    try:
+        # 單數端點；**不帶** keepProperties／keepAssets——任一設 true 都會讓腳本與 componentInput
+        # 版本脫節，keepProperties 還會讓新的 build_id 進不了線上 study input（實測）。
+        with open(jzip_p, "rb") as f:
+            r = httpx.post(f"{url}/jatos/api/v1/study", headers=headers,
+                           files={"study": (jzip_p.name, f, "application/zip")}, timeout=120)
+        if r.status_code >= 400:
+            # JATOS 真正的原因在 body 裡。失敗時**不得**退回刪除重匯。
+            return {"error": _jatos_http_error(r, "upload failed"), "jzip": result,
+                    "ok": False, "study_id": None, "study_uuid": study_uuid,
+                    "run_url": None, "study_code": None, "jatos_gui_url": None}
+        study_id, study_uuid = _parse_import(r)
+
+        # 讀回驗證：保留值本應由 .jas 在匯入時套用；未生效者才以 PATCH 後備。
+        preserved = {"study": dict(preserve["study"]),
+                     "components": {u: dict(d) for u, d in preserve["components"].items()}}
+        write_back_patched, preserve_failed = [], {}
+        components_after = None
+        if study_id:
+            after, _after_err = _jatos_study_detail(url, token, study_id)
+            if after is not None:
+                components_after = {c.get("uuid"): c for c in after.get("components", [])}
+            if preserved["study"] or preserved["components"]:
+                if after is None:
+                    mismatch = {"study": dict(preserved["study"]),
+                                "components": {u: dict(d) for u, d in preserved["components"].items()}}
+                    ids = {m["uuid"]: m["id"] for m in (plan["matched"] if plan else [])}
+                else:
+                    ids = {u: c.get("id") for u, c in components_after.items()}
+                    mismatch = {
+                        "study": {k: v for k, v in preserved["study"].items()
+                                  if not _same_setting(after.get(k), v)},
+                        "components": {u: {k: v for k, v in d.items()
+                                           if not _same_setting((components_after.get(u) or {}).get(k), v)}
+                                       for u, d in preserved["components"].items()},
+                    }
+                    mismatch["components"] = {u: d for u, d in mismatch["components"].items() if d}
+                if mismatch["study"] or mismatch["components"]:
+                    preserve_failed = _jatos_write_back_settings(url, token, study_id, mismatch, ids)
+                    write_back_patched = [f"study.{k}" for k in mismatch["study"]] + \
+                                         [f"component[{u}].{k}" for u, d in mismatch["components"].items()
+                                          for k in d]
+
+        _audit("import_jatos_study", "deployed", {**audit_args, "build_id": build_id})
+        if existing is not None:
+            _audit("import_jatos_study", "updated-in-place", {
+                **audit_args,
+                "build_id": build_id,
+                "result_count_at_update": _n if _n is not None else "unknown",
+                "components_matched": [m["uuid"] for m in plan["matched"]] if plan else [],
+                "components_added": [m["uuid"] for m in plan["added"]] if plan else [],
+                "components_deactivated": [m["uuid"] for m in plan["deactivated"]] if plan else [],
+                "study_input_replaced": bool(si_diff and not si_diff["same"]),
+                "preserved_fields": [f"study.{k}" for k in preserved["study"]]
+                                    + [f"component[{u}].{k}" for u, d in preserved["components"].items()
+                                       for k in d],
+                "write_back_patched": write_back_patched,
+                "preserve_failed": sorted(preserve_failed),
+            })
+
+        if not study_id:
+            # 匯入可能已成功，但工具無法證明——不得以 ok:true 出貨無身分的結果
+            return {"error": ("upload may have succeeded but the study identity could not be "
+                              f"resolved：POST 回應未帶 id，且以 uuid {study_uuid} 回查 "
+                              "studies/properties 亦無結果。請以 list_jatos_studies 確認後，"
+                              "勿逕行重新匯入。"),
+                    "jzip": result, "ok": False, "study_id": None,
+                    "study_uuid": study_uuid, "run_url": None, "study_code": None,
+                    "jatos_gui_url": None}
+
+        run_url, study_code, run_url_error = _jatos_run_url(url, token, study_id)
+        response = {
+            "ok": not preserve_failed,
+            "run_url_error": run_url_error,
+            "study_uuid": study_uuid,
+            "study_id": study_id,
+            "study_exists": existing is not None,
+            "jzip": result,
+            "run_url": run_url,
+            "study_code": study_code,
+            "jatos_gui_url": _gui(study_id),
+            "build_id": build_id,
+            "components": ({k: plan[k] for k in ("matched", "added", "deactivated")} if plan else
+                           {"matched": [], "deactivated": [],
+                            "added": [{"uuid": c.get("uuid"), "title": c.get("title")}
+                                      for c in src.components]}),
+            "content_check": content["status"] if content else None,
+            "study_input_check": ({k: si_diff.get(k) for k in
+                                   ("same", "only_in_source", "only_on_server", "changed")}
+                                  if si_diff else None),
+            "preserved_settings": preserved,
+            "write_back_patched": write_back_patched,
+            "end_redirect_url_source": end_redirect_url_source,
+            "warnings": built["warnings"],
+            "notices": notices,
+        }
+        if preserve_failed:
+            listed = "；".join(f"{k}＝{v!r}" for k, v in preserve_failed.items())
+            response["error"] = (
+                "匯入已完成（study 已就地更新；重新匯入不會修復此問題），"
+                f"但下列線上設定未能寫回，請到 JATOS 手動補回：{listed}"
+            )
+        return response
+    except Exception as e:
+        return {"error": _jatos_exc_text(e, "upload failed"), "jzip": result,
+                "ok": False, "study_id": None, "study_uuid": study_uuid,
+                "run_url": None, "jatos_gui_url": None}
+
+
 def _covered_sources(path: str) -> list:
     """指紋涵蓋的檔案：與 `path` 同目錄的所有 `.py`，依檔名排序。
 

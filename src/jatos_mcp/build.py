@@ -136,7 +136,31 @@ def _default_out_path(src: StudySource) -> Path:
     return src.root.resolve().parent / f"{src.root.resolve().name}.jzip"
 
 
-def build_source(src: StudySource, out_path: str | Path | None = None) -> dict:
+def _apply_overrides(jas_out: dict, overrides: dict | None) -> None:
+    """Write deploy-time values into the packaged JAS (never into the source).
+
+    ``overrides`` = {"study": {field: value}, "components": {component uuid: {field: value}}}.
+    Used by ``import_jatos_study`` to carry settings maintained on the server (end redirect URL,
+    entry message, comments, ...) through an in-place update.  Applied after the build
+    identifier is computed, so the identifier depends on the source alone and not on the
+    server the package happens to be sent to.
+    """
+    if not overrides:
+        return
+    data = jas_out["data"]
+    for key, value in (overrides.get("study") or {}).items():
+        if key in STUDY_INPUT_KEYS:
+            raise BuildRefused("The study input belongs to the source; it cannot be overridden at "
+                               "packaging.")
+        data[key] = value
+    by_uuid = overrides.get("components") or {}
+    for comp in data.get("componentList") or []:
+        for key, value in (by_uuid.get(comp.get("uuid")) or {}).items():
+            comp[key] = value
+
+
+def build_source(src: StudySource, out_path: str | Path | None = None,
+                 jas_overrides: dict | None = None) -> dict:
     report = check_source(src)
     if not report["ok"]:
         raise BuildRefused("The study source has errors; fix them first (packaging never repairs or "
@@ -145,6 +169,7 @@ def build_source(src: StudySource, out_path: str | Path | None = None) -> dict:
     assets = iter_asset_files(src.assets_dir)
     build_id = compute_build_id(src.jas, assets)
     jas_out = _jas_with_build_id(src.jas, build_id)
+    _apply_overrides(jas_out, jas_overrides)
 
     out = Path(out_path) if out_path else _default_out_path(src)
     if out.suffix.lower() != ".jzip":
