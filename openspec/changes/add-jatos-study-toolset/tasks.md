@@ -31,7 +31,7 @@
 - [x] 3.4 `get_jatos_study_url`、`list_jatos_batches`（study code；batch 唯讀）
 - [x] 3.5 `list_jatos_results`、`export_jatos_results`
 - [ ] 3.6 `mcp-interface` 中與類型無關的要求逐條搬入本目錄的 `specs/`，每條標明來源
-- [x] 3.7 搬來的測試在新套件內全綠：**78 passed、4 skipped**（基準，2026-12-14）。
+- [x] 3.7 搬來的測試在新套件內全綠：**78 passed、4 skipped**（基準，2026-12-14；合成 fixture 加入後 4 個 skip 轉為通過）。
       4 個 skip 需要 `jatos_results_drm.zip`（真機擷取的結果檔，留在私有來源 repo，不進這個公開 fork）；
       呼叫 `jatos_import_study` 的 25 個測試延到 §6，清單見 `tests/PORTING.md`。
 - [x] 3.8 工具改名為 `<verb>_<noun>`：`get_jatos_status`、`list_jatos_studies`、`get_jatos_study_url`；

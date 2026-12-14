@@ -22,9 +22,10 @@ generalises deployment (tasks section 6); they are listed here so none is lost s
 
 - `test_server_build_resource.py`: removed `test_resource_does_not_mutate_state` (it asserts on the
   OpenSesame experiment handle store, which does not exist here) and the `_varscan.py` assertion.
-- `test_jatos_results_export.py`: four tests read `jatos_results_drm.zip`, a results archive captured
-  from a real JATOS server. It stays in the private source repository and is not copied into this
-  public fork; those tests skip when it is absent. Place it at `tests/fixtures/` to run them.
+- `test_jatos_results_export.py`: four tests read `jatos_results_drm.zip` in the source project, a
+  results archive captured from a real JATOS server. That capture stays in the private source
+  repository. Here `_fixture_bytes()` builds a synthetic archive of the same structure with invented
+  values (owner's approval, 2026-12-14), so the four tests run. Real data is checked locally only.
 
 ## Deferred tests
 

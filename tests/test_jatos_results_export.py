@@ -13,7 +13,6 @@ doc-grounded 精修（JATOS_docs Results-Archive-ZIP schema）：
 import csv
 import io
 import json
-import pathlib
 import zipfile
 
 import pytest
@@ -21,18 +20,47 @@ import pytest
 from jatos_mcp import server
 from jatos_mcp.server import download_jatos_data_prompt
 
-# The fixture is a results archive captured from a real JATOS server and lives in the
-# private source repository. It is not copied into this public fork; tests that need
-# it are skipped when it is absent (see tests/PORTING.md).
-FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "jatos_results_drm.zip"
-
 META_COLS = ["jatos_result_id", "worker_id", "studyState"]
 
 
 def _fixture_bytes() -> bytes:
-    if not FIXTURE.exists():
-        pytest.skip("jatos_results_drm.zip is not in this repository (see tests/PORTING.md)")
-    return FIXTURE.read_bytes()
+    """A synthetic results archive with the structure of a real JATOS 3.11 export.
+
+    The source project tested against `jatos_results_drm.zip`, captured from a real server.
+    That capture stays in the private source repository; this stand-in reproduces its shape
+    with invented values: one FINISHED study result (id 206, worker 1), a hyphenated
+    `comp-result` folder, `data.txt` holding one `{"data": [...], "context": {...}}` object
+    with 81 rows, an empty-string key, and rows that do not all share the same columns.
+    """
+    rows = []
+    for i in range(81):
+        row = {"subject_nr": 1, "count_trial": i, "response": "z" if i % 2 else "m",
+               "response_time": 400 + (i * 37) % 300, "correct": i % 3 != 0, "": "junk"}
+        if i < 20:
+            row["practice"] = "yes"          # only some rows carry this column
+        if i % 9 == 0:
+            row["typed_response"] = "word %d" % i
+        rows.append(row)
+    context = {"browser": {"name": "Synthetic", "version": "1.0"},
+               "screen": {"width": 1920, "height": 1080}}
+    meta = {"apiVersion": "1.1.0", "data": [{
+        "studyId": 197, "studyUuid": "00000000-0000-4000-8000-000000000197",
+        "studyTitle": "synthetic",
+        "studyResults": [{
+            "id": 206, "uuid": "00000000-0000-4000-8000-000000000206",
+            "studyState": "FINISHED", "workerId": 1, "workerType": "Jatos",
+            "batchId": 197, "batchTitle": "Default", "groupId": None,
+            "componentResults": [{
+                "id": 206, "componentId": 198, "componentState": "FINISHED",
+                "path": "\\study_result_206\\comp-result_206", "files": []}],
+        }],
+    }]}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("study_result_206/comp-result_206/data.txt",
+                    json.dumps({"data": rows, "context": context}))
+        zf.writestr("metadata.json", json.dumps(meta))
+    return buf.getvalue()
 
 
 def _synthetic_zip(comp_folder: str, state: str = "FINISHED") -> bytes:

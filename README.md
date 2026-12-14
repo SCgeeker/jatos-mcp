@@ -8,7 +8,7 @@
 ```bash
 cd jatos-mcp
 uv sync
-uv run pytest            # 78 passed, 4 skipped
+uv run pytest
 uv run python src/jatos_mcp/server.py   # 啟動 MCP server（stdio）
 ```
 
