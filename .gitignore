@@ -4,3 +4,5 @@ __pycache__/
 *.jzip
 # Official JATOS example studies used as test fixtures (Apache-2.0, see tests/fixtures/examples/README.md)
 !tests/fixtures/examples/*.jzip
+# Real JATOS results archives must never be committed (public fork); keep them outside the repo
+jatos_results*.zip

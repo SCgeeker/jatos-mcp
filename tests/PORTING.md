@@ -26,6 +26,10 @@ generalises deployment (tasks section 6); they are listed here so none is lost s
   results archive captured from a real JATOS server. That capture stays in the private source
   repository. Here `_fixture_bytes()` builds a synthetic archive of the same structure with invented
   values (owner's approval, 2026-12-14), so the four tests run. Real data is checked locally only.
+  Expected counts, result ids, workers and states are derived from the archive itself, so the same
+  tests run on real archives: set `JATOS_MCP_RESULTS_ZIP` to one or more results zips (separated by
+  `os.pathsep`, `;` on Windows) kept outside the repository. Never commit real participant data:
+  this fork is public.
 
 ## Deferred tests
 
