@@ -377,16 +377,26 @@ def _jatos_run_url(url: str, token: str, study_id, batch_id=None,
 
 
 @mcp.tool()
-def get_jatos_study_url(url: str, token: str, study_uuid: str, batch_id: str = "",
+def get_jatos_study_url(url: str, token: str = "", study_uuid: str = "", batch_id: str = "",
                         worker_type: str = "GeneralMultiple") -> dict:
     """取得指定 study 的 run URL，並確認 study 在伺服器上存在。
 
     batch_id 留空時落到該 study 的預設 batch（`Study.batchList[0]`），行為與本參數存在前相同。
     指定 batch_id 時，回傳的連結屬於該 batch；若該 batch 未啟用 worker_type，
     run_url 為 None 並在 run_url_error 說明原因（JATOS 端不會擋，見 `_jatos_run_url`）。
+
+    token 可省略：與其他唯讀工具一樣由 `JATOS_CREDENTIALS_FILE`／`JATOS_TOKEN` 解析。
+    （本機實測 2026-12-14：省略時曾送出 `Bearer ` 空值，httpx 以 Illegal header value 失敗。）
     """
     import httpx
     url = _jatos_base(url)  # harden-jatos-client：尾斜線／/jatos 後綴由工具吸收
+    nulls = {"study_id": None, "study_uuid": study_uuid or None, "run_url": None,
+             "jatos_gui_url": None, "run_url_error": None}
+    token, _cred_err = _resolve_jatos_token(url, token)
+    if _cred_err:
+        return {"ok": False, "error": _cred_err, **nulls}
+    if not study_uuid:
+        return {"ok": False, "error": "study_uuid is required", **nulls}
 
     headers = {"Authorization": f"Bearer {token}",
                "Accept": "application/json"}
@@ -398,7 +408,7 @@ def get_jatos_study_url(url: str, token: str, study_uuid: str, batch_id: str = "
         studies = r.json().get("data", [])
         matched = next((s for s in studies if s.get("uuid") == study_uuid), None)
         if not matched:
-            return {"error": f"study uuid {study_uuid!r} not found on server"}
+            return {"ok": False, "error": f"study uuid {study_uuid!r} not found on server", **nulls}
         study_id = matched["id"]
         run_url, study_code, run_url_error = _jatos_run_url(
             url, token, study_id, batch_id=batch_id, worker_type=worker_type)
@@ -413,7 +423,7 @@ def get_jatos_study_url(url: str, token: str, study_uuid: str, batch_id: str = "
             "jatos_gui_url": f"{url}/jatos/user#study/{study_id}",
         }
     except Exception as e:
-        return {"error": _jatos_exc_text(e)}
+        return {"ok": False, "error": _jatos_exc_text(e), **nulls}
 
 
 @mcp.tool()

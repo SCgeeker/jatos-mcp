@@ -118,6 +118,28 @@ def test_explicit_token_wins(monkeypatch, cred_file):
     assert not any(FAKE_TOKEN in h for h in seen), "不得以檔案覆蓋明示參數"
 
 
+def test_study_url_resolves_token_from_file(monkeypatch, cred_file):
+    """回歸（本機實測 2026-12-14）：get_jatos_study_url 的 token 原為必填且不走憑證解析，
+    省略時送出 `Bearer ` 空值，httpx 以 Illegal header value 失敗。"""
+    seen = _capture(monkeypatch)
+
+    res = srv.get_jatos_study_url(BASE, study_uuid="no-such-uuid")
+
+    assert seen and all(h == f"Bearer {FAKE_TOKEN}" for h in seen), seen
+    assert res["ok"] is False and "not found" in res["error"]
+    assert {"study_id", "study_uuid", "run_url", "jatos_gui_url"} <= set(res)
+
+
+def test_study_url_without_any_source_never_sends_empty_bearer(monkeypatch, no_source):
+    seen = _capture(monkeypatch)
+
+    res = srv.get_jatos_study_url(BASE, "", "some-uuid")
+
+    assert seen == [], "沒有憑證時不得發出請求"
+    assert res["ok"] is False and res["run_url"] is None
+    assert "未設定" in json.dumps(res, ensure_ascii=False)
+
+
 # ── 寫入工具不得回落 ─────────────────────────────────────────
 
 
