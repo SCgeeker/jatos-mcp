@@ -1,0 +1,23 @@
+[project]
+name = "jatos-mcp"
+version = "0.1.0"
+description = "Script-type agnostic MCP/CLI toolset for JATOS: package, check, deploy studies and retrieve results"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.13"
+dependencies = [
+    # Keep this file ASCII-only (inherited rule from opensesame-mcp: some tools read
+    # pyproject.toml with the platform default encoding).
+    # No authoring framework belongs here (openspec: jatos-study, "The toolset is
+    # script-type agnostic and stops at the deployment layer").
+    "httpx>=0.28.1",
+    # mcp 2.x renamed FastMCP to MCPServer; the ported code targets the 1.x API.
+    "mcp[cli]>=1.27.0,<2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

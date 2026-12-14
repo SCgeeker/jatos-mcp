@@ -1,0 +1,209 @@
+"""測試用的假 JATOS 伺服器：以 monkeypatch 取代 httpx.get/post/patch/delete。
+
+覆蓋語意依 JATOS 原始碼（3.9.5／3.10.2）與本機 3.11.2 實機結果建模
+（見 openspec/changes/fix-jatos-inplace-update/design.md）：
+- 同 uuid 匯入 → 就地覆蓋、保留 id、results、batches；
+- study 屬性全部改寫為 jzip 值（jzip 未帶的欄位 → null／false）；
+- component 以 uuid 配對：配對到者更新 comments／reloadable／componentInput；
+  配對不到者新建（active），上傳中缺席的舊 component 轉 inactive；
+- assets（orig.osexp、pool）整份替換。
+"""
+import io
+import json
+import zipfile
+from urllib.parse import urlparse
+
+import httpx
+
+BASE = "http://127.0.0.1:9000"
+
+STUDY_PROP_KEYS = ("endRedirectUrl", "studyEntryMsg", "studyInput", "comments",
+                   "linearStudy", "allowPreview", "groupStudy")
+
+
+class Resp:
+    def __init__(self, status=200, body=None, text=None):
+        self.status_code = status
+        self._body = body
+        self.text = text if text is not None else (json.dumps(body) if body is not None else "")
+        self.content = self.text.encode("utf-8")
+        self.headers = {"content-type": "application/json" if body is not None else "text/plain"}
+
+    def json(self):
+        if self._body is None:
+            raise ValueError("no json")
+        return self._body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise httpx.HTTPStatusError(f"HTTP {self.status_code}", request=None, response=self)
+
+
+class FakeJatos:
+    def __init__(self):
+        self.studies = {}          # id -> study dict
+        self.results = {}          # study uuid -> list of states
+        self.log = []              # (method, path, params, json)
+        self.next_id = 100
+        self.fail = set()          # 'meta' | 'orig' | 'structure' | 'study_patch' | 'component_patch' | 'props'
+        self.ignore_jas = set()    # 模擬 JATOS 不從 .jas 讀取的欄位（study 與 component 共用名稱集合）
+
+    # ── 伺服器狀態建構 ─────────────────────────────────────
+    def add_study(self, uuid, *, title="existing", components=None, orig=None, pool=(),
+                  results=(), locked=False, **props):
+        sid = self._nid()
+        study = {"id": sid, "uuid": uuid, "title": title, "description": "",
+                 "endRedirectUrl": None, "studyEntryMsg": None, "studyInput": None,
+                 "comments": "OSWeb JZIP Format v1", "linearStudy": False,
+                 "allowPreview": False, "groupStudy": False,
+                 "locked": locked, "components": [], "orig": orig,
+                 # pool：檔名清單（大小預設 100 bytes）或 {檔名: 大小}
+                 "pool": dict(pool) if isinstance(pool, dict) else {n: 100 for n in pool}}
+        study.update(props)
+        for c in (components or []):
+            study["components"].append({"id": self._nid(), "uuid": c["uuid"],
+                                        "active": c.get("active", True),
+                                        "comments": c.get("comments"),
+                                        "reloadable": c.get("reloadable", False),
+                                        "componentInput": c.get("componentInput")})
+        self.studies[sid] = study
+        self.results[uuid] = list(results)
+        return study
+
+    def study_by_uuid(self, uuid):
+        return next((s for s in self.studies.values() if s["uuid"] == uuid), None)
+
+    def _nid(self):
+        self.next_id += 1
+        return self.next_id
+
+    # ── httpx 替身 ─────────────────────────────────────────
+    def install(self, monkeypatch):
+        monkeypatch.setattr(httpx, "get", self.get)
+        monkeypatch.setattr(httpx, "post", self.post)
+        monkeypatch.setattr(httpx, "patch", self.patch)
+        monkeypatch.setattr(httpx, "delete", self.delete)
+        return self
+
+    def methods(self):
+        return [m for m, *_ in self.log]
+
+    def get(self, url, params=None, **k):
+        path = urlparse(url).path
+        self.log.append(("GET", path, params, None))
+        parts = path.strip("/").split("/")
+        if path == "/jatos/api/v1/studies/properties":
+            return Resp(body={"apiVersion": "1.1.0",
+                              "data": [{"id": s["id"], "uuid": s["uuid"], "title": s["title"]}
+                                       for s in self.studies.values()]})
+        if path == "/jatos/api/v1/results/metadata":
+            if "meta" in self.fail:
+                return Resp(500, body={"error": "boom"})
+            suuid = (params or {}).get("studyUuid")
+            rows = [{"studyState": st} for st in self.results.get(suuid, [])]
+            return Resp(body={"apiVersion": "1.1.0", "data": [{"studyUuid": suuid, "studyResults": rows}]})
+        if path == "/jatos/api/v1/admin/token":
+            return Resp(body={"data": {"roles": ["USER"]}})
+        if len(parts) >= 6 and parts[3] == "studies":
+            sid = int(parts[4])
+            s = self.studies.get(sid)
+            if s is None:
+                return Resp(404, body={"error": "not found"})
+            tail = "/".join(parts[5:])
+            if tail == "properties":
+                if "props" in self.fail:
+                    return Resp(500, body={"error": "boom"})
+                body = {k: s[k] for k in ("id", "uuid", "title", "locked", *STUDY_PROP_KEYS)}
+                body["components"] = [dict(c) for c in s["components"]]
+                return Resp(body={"apiVersion": "1.1.0", "data": body})
+            if tail == "assets/orig.osexp":
+                if "orig" in self.fail or s["orig"] is None:
+                    return Resp(404, text="not found")
+                return Resp(text=s["orig"])
+            if tail == "assets/structure":
+                if "structure" in self.fail:
+                    return Resp(500, body={"error": "boom"})
+                files = [{"path": f"pool/{n}", "type": "file", "size": size} for n, size in s["pool"].items()]
+                files.append({"path": "orig.osexp", "type": "file"})
+                return Resp(body={"apiVersion": "1.1.0", "data": files})
+            if tail == "studyCodes":
+                return Resp(body={"apiVersion": "1.1.0", "data": ["CODE123"]})
+        return Resp(404, body={"error": f"unrouted GET {path}"})
+
+    def post(self, url, params=None, files=None, **k):
+        path = urlparse(url).path
+        self.log.append(("POST", path, params, None))
+        if path != "/jatos/api/v1/study":
+            return Resp(404, body={"error": f"unrouted POST {path}"})
+        data = files["study"][1].read()
+        return self._import(data)
+
+    def patch(self, url, json=None, content=None, **k):
+        path = urlparse(url).path
+        payload = json if json is not None else __import__("json").loads(content)
+        self.log.append(("PATCH", path, None, payload))
+        parts = path.strip("/").split("/")
+        if parts[3] == "studies" and parts[-1] == "properties":
+            if "study_patch" in self.fail:
+                return Resp(500, body={"error": "boom"})
+            s = self.studies[int(parts[4])]
+            s.update(payload)
+            return Resp(body={"data": {k: s[k] for k in ("id", *STUDY_PROP_KEYS)}})
+        if parts[3] == "components":
+            if "component_patch" in self.fail:
+                return Resp(500, body={"error": "boom"})
+            cid = int(parts[4])
+            for s in self.studies.values():
+                for c in s["components"]:
+                    if c["id"] == cid:
+                        c.update(payload)
+                        return Resp(body={"data": dict(c)})
+        return Resp(404, body={"error": f"unrouted PATCH {path}"})
+
+    def delete(self, url, **k):
+        path = urlparse(url).path
+        self.log.append(("DELETE", path, None, None))
+        return Resp(200, body={"data": "deleted"})
+
+    # ── 匯入語意 ───────────────────────────────────────────
+    def _import(self, data):
+        zf = zipfile.ZipFile(io.BytesIO(data))
+        info = json.loads(zf.read("info.jas"))["data"]
+        uuid = info["uuid"]
+        base = info["dirName"]
+        names = zf.namelist()
+        orig = zf.read(f"{base}/orig.osexp").decode("utf-8") if f"{base}/orig.osexp" in names else None
+        pool = {n.split("/pool/", 1)[1]: len(zf.read(n)) for n in names if "/pool/" in n}
+        s = self.study_by_uuid(uuid)
+        created = s is None
+        if created:
+            s = self.add_study(uuid)
+        # study 屬性全部改寫為 jzip 值
+        s["title"] = info.get("title")
+        s["description"] = info.get("description")
+        for key in STUDY_PROP_KEYS:
+            default = False if key in ("linearStudy", "allowPreview", "groupStudy") else None
+            s[key] = default if key in self.ignore_jas else info.get(key, default)
+        # component 以 uuid 配對
+        uploaded = info["componentList"]
+        current = list(s["components"])
+        new_list = []
+        for uc in uploaded:
+            match = next((c for c in current if uc.get("uuid") and c["uuid"] == uc.get("uuid")), None)
+            if match is None:
+                match = {"id": self._nid(), "uuid": uc.get("uuid") or f"random-{self.next_id}"}
+            else:
+                current.remove(match)
+            match.update({"active": uc.get("active", True),
+                          "comments": None if "comments" in self.ignore_jas else uc.get("comments"),
+                          "reloadable": False if "reloadable" in self.ignore_jas else uc.get("reloadable", False),
+                          "componentInput": uc.get("componentInput")})
+            new_list.append(match)
+        for leftover in current:
+            leftover["active"] = False
+            new_list.append(leftover)
+        s["components"] = new_list
+        s["orig"] = orig
+        s["pool"] = pool
+        return Resp(201 if created else 200,
+                    body={"apiVersion": "1.1.0", "data": {"id": s["id"], "uuid": uuid, "title": s["title"]}})
