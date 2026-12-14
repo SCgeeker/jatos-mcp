@@ -21,7 +21,7 @@ def test_minimal_source_is_clean(tmp_path):
     r = check_jatos_study(str(make_source(tmp_path / "s")))
     assert r["ok"] is True
     assert r["errors"] == [] and r["warnings"] == []
-    assert r["components"][0]["loads_jatos_js"] is True
+    assert r["components"][0]["loads_jatos_js"] == "script_tag"
     assert r["wiring"]["submit_calls"] == ["endStudy", "submitResultData"]
     assert r["wiring"]["build_id_read"] is True
 
@@ -179,6 +179,63 @@ def test_missing_jatos_js_is_warning_naming_component(tmp_path):
     assert r["ok"] is True
     w = next(w for w in r["warnings"] if w["code"] == "NO_JATOS_JS")
     assert w["component"] == "Task"
+    assert r["components"][0]["loads_jatos_js"] is False
+
+
+# D3 follow-up (evaluation of 2026-12-14): known false positives on official examples
+
+def test_runtime_loaded_jatos_js_is_not_warned(tmp_path):
+    """PsychoJS example: index.html has no jatos.js tag; stroop.js does jQuery.getScript("jatos.js")."""
+    html = '<html><head><script src="./stroop.js" type="module"></script></head></html>'
+    js = ('jQuery.getScript("jatos.js"); var b = jatos.studyInput.jatos_mcp_build_id;'
+          ' jatos.submitResultData({}); jatos.endStudy();')
+    r = check_jatos_study(str(make_source(tmp_path / "s", files={"index.html": html, "stroop.js": js})))
+    assert r["warnings"] == []
+    assert r["components"][0]["loads_jatos_js"] == "runtime"
+    assert r["wiring"]["jatos_js_runtime_load"] is True
+
+
+def test_script_tag_alone_is_not_a_runtime_load(tmp_path):
+    html = WIRED_HTML.replace('<script src="jatos.js"></script>', "") + '<p>see "jatos.js" docs</p>'
+    r = check_jatos_study(str(make_source(tmp_path / "s", files={"index.html": html})))
+    # a quoted literal anywhere counts as a run-time load: deliberately lenient (warning-level rule)
+    assert r["components"][0]["loads_jatos_js"] == "runtime"
+    r2 = check_jatos_study(str(make_source(tmp_path / "t")))
+    assert r2["wiring"]["jatos_js_runtime_load"] is False
+
+
+def test_alias_calls_count(tmp_path):
+    """Ouvrai example: jatosApi = window.jatos; jatosApi.submitResultData(...); jatosApi.endStudy()."""
+    html = '<html><head><script src="jatos.js"></script><script src="demo.js"></script></head></html>'
+    js = ("let jatosApi;\njatosApi = window.jatos;\nvar b = jatosApi.studyInput.jatos_mcp_build_id;\n"
+          "jatosApi.submitResultData({a: 1}).then(() => jatosApi.endStudy());")
+    r = check_jatos_study(str(make_source(tmp_path / "s", files={"index.html": html, "demo.js": js})))
+    assert r["warnings"] == []
+    assert r["wiring"]["jatos_aliases"] == ["jatosApi"]
+    assert r["wiring"]["submit_calls"] == ["endStudy", "submitResultData"]
+
+
+def test_comparisons_are_not_aliases(tmp_path):
+    js = "if (x == jatos) {}; if (typeof jatos === 'undefined') {}; var y = jatos.studyInput;"
+    html = WIRED_HTML.replace("</head>", '<script src="a.js"></script></head>')
+    r = check_jatos_study(str(make_source(tmp_path / "s", files={"index.html": html, "a.js": js})))
+    assert r["wiring"]["jatos_aliases"] == []
+
+
+def test_window_jatos_calls_count(tmp_path):
+    html = ('<html><head><script src="jatos.js"></script></head><body><script>'
+            'window.jatos.studyInput.jatos_mcp_build_id; window.jatos.appendResultData("x");'
+            ' window.jatos.endStudyAndRedirect("https://example.org");</script></body></html>')
+    r = check_jatos_study(str(make_source(tmp_path / "s", files={"index.html": html})))
+    assert r["warnings"] == []
+
+
+def test_jatos_own_absolute_jatos_js_path_is_fine(tmp_path):
+    """OSWeb exports load JATOS's /assets/javascripts/jatos.js: wired, and not an ABSOLUTE_PATH."""
+    html = WIRED_HTML.replace('src="jatos.js"', 'src="/assets/javascripts/jatos.js"')
+    r = check_jatos_study(str(make_source(tmp_path / "s", files={"index.html": html})))
+    assert r["warnings"] == []
+    assert r["components"][0]["loads_jatos_js"] == "script_tag"
 
 
 def test_no_submit_and_no_end_are_warnings(tmp_path):

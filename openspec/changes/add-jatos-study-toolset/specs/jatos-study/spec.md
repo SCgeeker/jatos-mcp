@@ -154,9 +154,15 @@ not from a separately published schema: an error reported here is then an error 
 rules move with the pinned JATOS version.
 
 Warnings SHALL cover `jatos.js` wiring that a static scan cannot settle: a component's HTML does not load
-`jatos.js`; no asset calls a function that submits result data or uploads a result file; no asset calls a
-function that ends the study or starts another component; an asset is loaded by absolute path or plain
-`http://`.
+`jatos.js` by a script element and no asset loads it at run time; no asset calls a function that submits result
+data or uploads a result file; no asset calls a function that ends the study or starts another component; an
+asset is loaded by absolute path or plain `http://`.
+
+The scan SHALL NOT warn about wiring that official JATOS examples use and that works: `jatos.js` loaded at run
+time (a string literal naming it, such as `jQuery.getScript("jatos.js")`); calls through a variable assigned
+from `jatos` or `window.jatos`; and JATOS's own absolute path `/assets/javascripts/jatos.js`. JATOS's
+documentation recommends a wiring but sets no hard rule, so a warning that fires on a working official example
+teaches users to ignore warnings.
 
 Wiring findings are warnings because authoring frameworks wrap the `jatos.*` calls inside their own
 libraries, where a textual scan does not find them. A warning is not a runtime verdict: whether a study
@@ -176,6 +182,16 @@ actually delivers data is established by running it, which is outside this tools
 
 - WHEN a component's `htmlFilePath` is `../other/index.html`
 - THEN `errors` SHALL report it and `ok` SHALL be `false`
+
+#### Scenario: Runtime-loaded jatos.js is not warned about
+
+- WHEN a component's HTML has no script element for `jatos.js` and an asset calls `jQuery.getScript("jatos.js")`
+- THEN `warnings` SHALL NOT contain a missing-`jatos.js` warning for that component
+
+#### Scenario: Calls through an alias count
+
+- WHEN an asset assigns `api = window.jatos` and calls `api.submitResultData(...)` and `api.endStudy()`
+- THEN `warnings` SHALL NOT report missing submit or end calls
 
 #### Scenario: Missing wiring is a warning
 

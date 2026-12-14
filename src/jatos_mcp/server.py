@@ -833,7 +833,8 @@ def check_jatos_study(source_dir: str) -> dict:
     errors: what JATOS would reject or what is broken on arrival (.jas missing/duplicated/invalid,
     missing study or component uuid, duplicate component uuid, htmlFilePath missing or escaping the
     assets directory, dirName mismatch, more than one top-level directory, symlinks).
-    warnings: jatos.js wiring a text scan cannot settle (component HTML without jatos.js, no call
+    warnings: jatos.js wiring a text scan cannot settle (component HTML without jatos.js and no
+    run-time load of it, no call (via jatos, window.jatos or an alias of it)
     that submits data, no call that ends the study, absolute or http:// resources, no asset reading
     jatos_mcp_build_id). Frameworks such as OSWeb, lab.js or PsychoJS wrap jatos.* calls, so a
     warning is not a verdict; running the study belongs to the script-type toolset.

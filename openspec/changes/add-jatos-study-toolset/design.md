@@ -56,6 +56,13 @@ component 缺 uuid 更糟：每次匯入都新建 component、舊的轉 inactive
 字面上搜不到不代表沒接。**靜態警告不是執行期驗證**——真的跑一次、看資料有沒有進來，
 是各腳本工具集「測試」的工作（範圍第 2 點）。
 
+**誤報修正（2026-12-14，依「Evaluate open design rulings against native tools」的評估）**：官方文件只給建議接法、
+沒有硬規則，而官方範例本身就有三種偏離，全部不得觸發警告——
+執行期載入 `jatos.js`（PsychoPy 範例 `jQuery.getScript("jatos.js")`；規則：任何資產中出現指向 `jatos.js` 的字串常值）、
+以別名呼叫（Ouvrai 範例 `jatosApi = window.jatos`；規則：先收集 `x = jatos`／`x = window.jatos` 的別名再比對呼叫）、
+JATOS 自己的絕對路徑 `/assets/javascripts/jatos.js`（OSWeb 匯出；規則：任何結尾為 `jatos.js` 的 src 都算接上，也不算絕對路徑）。
+修正後 27 個官方範例剩下的警告全是真實的可攜性問題（見 `evidence-build-check.md`）。
+
 要掃描的呼叫（來源：jatos.org「jatos.js Reference」）：
 送結果 `submitResultData`、`appendResultData`、`uploadResultFile`，以及可帶資料的
 `startNextComponent`、`startComponent*`、`endStudy*`；結束 `endStudy`、`endStudyAndRedirect`、

@@ -48,17 +48,20 @@ except ImportError:  # started as a script: no parent package (BUG-019)
 
 # ── what the wiring scan looks for (jatos.org "jatos.js Reference") ───────────
 
-#: Calls that send result data or files.  startNextComponent / startComponent* / endStudy*
-#: count too: they take result data as an optional argument.
-SUBMIT_CALLS = re.compile(
-    r"\bjatos\s*\.\s*(submitResultData|appendResultData|uploadResultFile|startNextComponent|"
-    r"startLastComponent|startComponent\w*|endStudy\w*)\b")
-#: Calls that end the study or leave the current component.
-END_CALLS = re.compile(
-    r"\bjatos\s*\.\s*(endStudy\w*|abortStudy\w*|startNextComponent|startLastComponent|"
-    r"startComponent\w*)\b")
-#: <script src="...jatos.js">: JATOS serves jatos.js itself; any path ending in jatos.js counts.
+#: jatos.js API function names a call can name, after ``jatos.`` or an alias of it.
+_SUBMIT_FNS = (r"submitResultData|appendResultData|uploadResultFile|startNextComponent|"
+               r"startLastComponent|startComponent\w*|endStudy\w*")
+_END_FNS = r"endStudy\w*|abortStudy\w*|startNextComponent|startLastComponent|startComponent\w*"
+
+#: <script src="...jatos.js">: JATOS serves jatos.js itself; any path ending in jatos.js counts,
+#: including JATOS's own absolute /assets/javascripts/jatos.js that OSWeb exports use.
 JATOS_JS_RE = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']?[^"'\s>]*jatos\.js\b""", re.I)
+#: jatos.js loaded at run time: a string literal naming it, e.g. PsychoJS's
+#: ``jQuery.getScript("jatos.js")`` or a script element built in code.
+JATOS_JS_RUNTIME_RE = re.compile(r"""["'`][^"'`\s]*jatos\.js["'`]""")
+#: ``x = jatos`` / ``x = window.jatos``: an alias later used as ``x.submitResultData(...)``
+#: (the Ouvrai example does ``jatosApi = window.jatos``).
+JATOS_ALIAS_RE = re.compile(r"""\b([A-Za-z_$][\w$]*)\s*=\s*(?:window\s*\.\s*)?jatos\b(?!\s*[.\w$(\[])""")
 #: Resource-loading attributes in HTML.  <a href> is navigation, not loading, so it is skipped.
 RESOURCE_ATTR_RE = re.compile(
     r"""<(script|link|img|source|iframe|audio|video|embed|track|input)\b[^>]*?"""
@@ -234,18 +237,30 @@ def _check_components(src: StudySource) -> list[dict]:
                       f"'{src.assets_dir.name}' (participants would get 404).", path=path, **where)
             continue
         text = target.read_text("utf-8", errors="replace")
-        entry["loads_jatos_js"] = bool(JATOS_JS_RE.search(text))
-        if not entry["loads_jatos_js"]:
-            src.warn("NO_JATOS_JS", f"{what}: '{path}' has no <script src=\"jatos.js\">. Fine if a builder "
-                     "injects it at run time; otherwise jatos.* is undefined and no data arrives.",
-                     path=path, **where)
+        entry["loads_jatos_js"] = "script_tag" if JATOS_JS_RE.search(text) else None
     return report
 
 
+def _warn_missing_jatos_js(src: StudySource, components: list[dict], runtime_load: bool) -> None:
+    """NO_JATOS_JS only for a component without <script src=...jatos.js> when no asset loads
+    jatos.js at run time either (decided after the asset scan)."""
+    for i, entry in enumerate(components):
+        if entry["loads_jatos_js"] is not None or not isinstance(entry.get("html_file_path"), str):
+            continue
+        if src.assets_dir is None or not (src.assets_dir / entry["html_file_path"]).is_file():
+            continue
+        if runtime_load:
+            entry["loads_jatos_js"] = "runtime"
+            continue
+        entry["loads_jatos_js"] = False
+        src.warn("NO_JATOS_JS", f"Component '{entry['title']}': '{entry['html_file_path']}' has no "
+                 "<script src=\"jatos.js\"> and no asset loads jatos.js at run time. Fine if a builder "
+                 "injects it; otherwise jatos.* is undefined and no data arrives.",
+                 path=entry["html_file_path"], component=entry["title"])
+
+
 def _scan_assets(src: StudySource) -> dict:
-    submit, end = set(), set()
-    build_id_read = False
-    scanned = 0
+    texts: list[tuple[str, Path, str]] = []
     for rel, p in iter_asset_files(src.assets_dir):
         if p.is_symlink():
             src.error("SYMLINK", f"'{rel}' is a symbolic link; packaging would copy content from outside "
@@ -256,13 +271,30 @@ def _scan_assets(src: StudySource) -> dict:
         try:
             if p.stat().st_size > MAX_SCAN_BYTES:
                 continue
-            text = p.read_text("utf-8", errors="replace")
+            texts.append((rel, p, p.read_text("utf-8", errors="replace")))
         except OSError:
             continue
-        scanned += 1
-        submit.update(m.group(1) for m in SUBMIT_CALLS.finditer(text))
-        end.update(m.group(1) for m in END_CALLS.finditer(text))
+
+    # pass 1: names that hold the jatos object
+    aliases = {"jatos"}
+    for _, _, text in texts:
+        aliases.update(m.group(1) for m in JATOS_ALIAS_RE.finditer(text))
+    names = "|".join(sorted(re.escape(a) for a in aliases))
+    submit_re = re.compile(rf"(?<![\w$])(?:{names})\s*\.\s*({_SUBMIT_FNS})\b")
+    end_re = re.compile(rf"(?<![\w$])(?:{names})\s*\.\s*({_END_FNS})\b")
+
+    # pass 2: calls, runtime loading of jatos.js, build id, resource paths
+    submit, end = set(), set()
+    build_id_read = runtime_load = False
+    for rel, p, text in texts:
+        submit.update(m.group(1) for m in submit_re.finditer(text))
+        end.update(m.group(1) for m in end_re.finditer(text))
         build_id_read = build_id_read or BUILD_ID_KEY in text
+        if p.suffix.lower() in HTML_SUFFIXES:
+            # a <script src> is not a run-time load; strip tags' src before looking for literals
+            runtime_load = runtime_load or bool(JATOS_JS_RUNTIME_RE.search(JATOS_JS_RE.sub("", text)))
+        else:
+            runtime_load = runtime_load or bool(JATOS_JS_RUNTIME_RE.search(text))
         if p.suffix.lower() in HTML_SUFFIXES:
             for m in RESOURCE_ATTR_RE.finditer(text):
                 value = m.group(3).strip()
@@ -286,8 +318,9 @@ def _scan_assets(src: StudySource) -> dict:
         src.warn("BUILD_ID_NOT_READ", f"No asset mentions '{BUILD_ID_KEY}'. build_jatos_study puts the "
                  f"build identifier in jatos.studyInput.{BUILD_ID_KEY}; record it with each result so "
                  "data from before and after an in-place update can be told apart.")
-    return {"files_scanned": scanned, "submit_calls": sorted(submit), "end_calls": sorted(end),
-            "build_id_read": build_id_read}
+    return {"files_scanned": len(texts), "submit_calls": sorted(submit), "end_calls": sorted(end),
+            "build_id_read": build_id_read, "jatos_aliases": sorted(aliases - {"jatos"}),
+            "jatos_js_runtime_load": runtime_load}
 
 
 def check_source(src: StudySource) -> dict:
@@ -299,6 +332,7 @@ def check_source(src: StudySource) -> dict:
         components = _check_components(src)
         if src.assets_dir is not None:
             wiring = _scan_assets(src)
+            _warn_missing_jatos_js(src, components, wiring["jatos_js_runtime_load"])
     errors = [f.as_dict() for f in src.findings if f.level == "error"]
     warnings = [f.as_dict() for f in src.findings if f.level == "warning"]
     data = src.data
