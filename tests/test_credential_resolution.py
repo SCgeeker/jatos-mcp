@@ -102,7 +102,7 @@ def test_parser_reads_the_existing_block_format(tmp_path):
 def test_readonly_tool_resolves_token_from_file(monkeypatch, cred_file):
     seen = _capture(monkeypatch)
 
-    res = srv.jatos_list_studies(BASE, "")
+    res = srv.list_jatos_studies(BASE, "")
 
     assert not (isinstance(res, list) and res and "error" in res[0]), res
     assert any(FAKE_TOKEN in h for h in seen), "未把解析到的 token 帶進請求"
@@ -112,7 +112,7 @@ def test_explicit_token_wins(monkeypatch, cred_file):
     """回歸：明示 token 時以參數為準，既有呼叫行為不變。"""
     seen = _capture(monkeypatch)
 
-    srv.jatos_list_studies(BASE, "jap_EXPLICIT_PARAM_TOKEN_0000000000000")
+    srv.list_jatos_studies(BASE, "jap_EXPLICIT_PARAM_TOKEN_0000000000000")
 
     assert any("EXPLICIT_PARAM" in h for h in seen), seen
     assert not any(FAKE_TOKEN in h for h in seen), "不得以檔案覆蓋明示參數"
@@ -124,14 +124,14 @@ def test_explicit_token_wins(monkeypatch, cred_file):
 # ── 五種失敗原因互異 ─────────────────────────────────────────
 
 def test_no_source_configured_is_distinguishable(monkeypatch, no_source):
-    res = srv.jatos_list_studies(BASE, "")
+    res = srv.list_jatos_studies(BASE, "")
     msg = json.dumps(res, ensure_ascii=False)
 
     assert "未設定" in msg, msg
 
 
 def test_source_lacks_this_server_lists_names_not_secrets(monkeypatch, cred_file):
-    res = srv.jatos_list_studies("https://nowhere.example.org", "")
+    res = srv.list_jatos_studies("https://nowhere.example.org", "")
     msg = json.dumps(res, ensure_ascii=False)
 
     assert "local" in msg and "mindprobe" in msg, msg
@@ -146,7 +146,7 @@ def test_unreadable_source_names_path_only(monkeypatch, tmp_path):
     monkeypatch.setenv("JATOS_CREDENTIALS_FILE", str(missing))
     monkeypatch.delenv("JATOS_TOKEN", raising=False)
 
-    res = srv.jatos_list_studies(BASE, "")
+    res = srv.list_jatos_studies(BASE, "")
     msg = json.dumps(res, ensure_ascii=False)
 
     assert "nope.txt" in msg, msg
@@ -158,7 +158,7 @@ def test_env_token_is_used_when_no_file(monkeypatch):
     monkeypatch.setenv("JATOS_TOKEN", FAKE_TOKEN)
     seen = _capture(monkeypatch)
 
-    srv.jatos_list_studies(BASE, "")
+    srv.list_jatos_studies(BASE, "")
 
     assert any(FAKE_TOKEN in h for h in seen), seen
 
@@ -168,17 +168,17 @@ def test_env_token_is_used_when_no_file(monkeypatch):
 def test_token_never_appears_in_response(monkeypatch, cred_file):
     _capture(monkeypatch)
 
-    res = srv.jatos_list_studies(BASE, "")
+    res = srv.list_jatos_studies(BASE, "")
 
     assert FAKE_TOKEN not in json.dumps(res, ensure_ascii=False)
 
 
 def test_token_never_appears_in_audit(monkeypatch, cred_file, tmp_path):
     log = tmp_path / "audit.jsonl"
-    monkeypatch.setenv("OPENSESAME_MCP_AUDIT_LOG", str(log))
+    monkeypatch.setenv("JATOS_MCP_AUDIT_LOG", str(log))
     _capture(monkeypatch)
 
-    srv.jatos_list_studies(BASE, "")
+    srv.list_jatos_studies(BASE, "")
 
     if log.exists():
         assert FAKE_TOKEN not in log.read_text("utf-8")
@@ -193,7 +193,7 @@ def test_expiry_annotation_is_ignored(monkeypatch, cred_file):
     """
     seen = _capture(monkeypatch)
 
-    res = srv.jatos_list_studies(BASE, "")
+    res = srv.list_jatos_studies(BASE, "")
 
     assert any(FAKE_TOKEN in h for h in seen), "不得因註記而拒絕使用該憑證"
     assert "expired" not in json.dumps(res, ensure_ascii=False).lower()
@@ -227,7 +227,7 @@ def test_loopback_aliases_match_the_same_entry(monkeypatch, tmp_path, called_as)
     monkeypatch.delenv("JATOS_TOKEN", raising=False)
     seen = _capture(monkeypatch)
 
-    srv.jatos_list_studies(called_as, "")
+    srv.list_jatos_studies(called_as, "")
 
     assert any(FAKE_TOKEN in h for h in seen), f"{called_as} 未對上 127.0.0.1 的條目"
 
@@ -239,7 +239,7 @@ def test_different_port_is_not_the_same_server(monkeypatch, tmp_path):
     monkeypatch.setenv("JATOS_CREDENTIALS_FILE", str(p))
     monkeypatch.delenv("JATOS_TOKEN", raising=False)
 
-    res = srv.jatos_list_studies("http://localhost:9999", "")
+    res = srv.list_jatos_studies("http://localhost:9999", "")
 
     assert isinstance(res, list) and "error" in res[0], res
     assert "沒有這台" in res[0]["error"], res

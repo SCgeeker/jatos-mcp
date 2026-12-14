@@ -81,7 +81,7 @@ def test_status_error_carries_body(monkeypatch):
     """spec 寫的是「any JATOS request」——唯讀工具同樣要帶出 body。"""
     body = '{"code":"TOKEN_INVALID","message":"nope"}'
     monkeypatch.setattr(httpx, "get", lambda *a, **k: _FakeResp({}, 401, text=body))
-    res = srv.jatos_get_status("http://localhost:9000", "bad")
+    res = srv.get_jatos_status("http://localhost:9000", "bad")
     err = str(res.get("error", ""))
     assert "401" in err and "TOKEN_INVALID" in err, err
 
@@ -89,7 +89,7 @@ def test_status_error_carries_body(monkeypatch):
 def test_list_studies_error_carries_body(monkeypatch):
     body = '{"code":"FORBIDDEN"}'
     monkeypatch.setattr(httpx, "get", lambda *a, **k: _FakeResp({}, 403, text=body))
-    res = srv.jatos_list_studies("http://localhost:9000", "bad")
+    res = srv.list_jatos_studies("http://localhost:9000", "bad")
     err = str(res[0].get("error", ""))
     assert "403" in err and "FORBIDDEN" in err, err
 
@@ -99,5 +99,5 @@ def test_non_http_exception_is_reported_as_is(monkeypatch):
     def boom(*a, **k):
         raise httpx.ConnectError("connection refused")
     monkeypatch.setattr(httpx, "get", boom)
-    res = srv.jatos_get_status("http://localhost:9000", "tok")
+    res = srv.get_jatos_status("http://localhost:9000", "tok")
     assert "connection refused" in str(res.get("error", ""))

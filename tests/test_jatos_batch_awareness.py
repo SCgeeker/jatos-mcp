@@ -321,7 +321,7 @@ def test_get_study_url_default_path_unchanged(monkeypatch):
     log = []
     _install(monkeypatch, get_log=log)
 
-    res = srv.jatos_get_study_url(BASE, "tok", STUDY_UUID)
+    res = srv.get_jatos_study_url(BASE, "tok", STUDY_UUID)
 
     assert res["run_url"] == f"{BASE}/publix/{CODE_DEFAULT}"
     _, params = _code_calls(log)[-1]

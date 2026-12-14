@@ -94,7 +94,9 @@ component 缺 uuid 更糟：每次匯入都新建 component、舊的轉 inactive
 
 不放 result metadata 的理由沿用既有裁定：只有 FINISHED 的結果才有完整 context。
 
-## D6（提）CLI 先只做唯讀與本機指令，部署只走 MCP
+## D6（定）CLI 先只做唯讀與本機指令，部署只走 MCP
+
+**使用者同意（2026-12-14）。**
 
 MCP 的部署閘之所以是硬閘，是因為環境變數在 **server 啟動時**由 host 帶入，agent 動不到。
 CLI 沒有這個性質：有 shell 的 agent 可以在同一行設好環境變數再呼叫。
@@ -113,7 +115,10 @@ JATOS 1.1.0 可經 REST 完整讀寫 batch 與 session；不提供寫入工具�
 本工具集對 `groupStudy: true` 的 study 照常打包、檢查、部署、取回資料；
 新增唯讀的 group 探索（`GET /batches/{id}/groups`）是否需要，留到有實際多人研究時再開 change。
 
-## D8（待裁定）授權
+## D8（定）授權：Apache-2.0
+
+**裁定（使用者，2026-12-14）：比照 JATOS parent repo，採 Apache-2.0。** 搬來的程式碼由著作權人另行授權。
+以下為裁定前的分析，留作紀錄。
 
 - `opensesame-mcp/pyproject.toml`：`license = "GPL-3.0-or-later"`。
 - 本 fork 的 `LICENSE`：Apache-2.0（JATOS）。

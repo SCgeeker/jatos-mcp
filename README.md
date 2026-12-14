@@ -1,7 +1,16 @@
 # jatos-mcp — JATOS 的 AI client 工具集（MCP／CLI）
 
-> **狀態：提案階段，尚無程式碼。** 本目錄目前只有範圍與契約提案：
-> [`openspec/changes/add-jatos-study-toolset/`](openspec/changes/add-jatos-study-toolset/proposal.md)。
+> **狀態：唯讀的 JATOS client 已搬入（連線、study 清單、受試連結、batch 唯讀、結果匯出）。**
+> 打包、檢查、部署尚未實作。進度見
+> [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)。
+> 授權：Apache-2.0（見本目錄 `LICENSE`）。
+
+```bash
+cd jatos-mcp
+uv sync
+uv run pytest            # 78 passed, 4 skipped
+uv run python src/jatos_mcp/server.py   # 啟動 MCP server（stdio）
+```
 
 本目錄存放在 JATOS 原始碼 fork 的 `claude/project-thread-p6nmbp` 分支上，
 與 JATOS 本體（Scala／Java，sbt 建置）**互不相依**：不進 `build.sbt`、不改 `app/`、`modules/`、`conf/`。

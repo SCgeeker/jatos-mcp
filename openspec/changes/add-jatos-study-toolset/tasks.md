@@ -8,8 +8,8 @@
 ## 0. 裁定（開工前）
 - [x] 0.1 範圍：只做打包、檢查、部署、取回資料（使用者，2026-12-14）
 - [x] 0.2 存放處：fork `SCgeeker/JATOS-MCP-dev` 的新分支（使用者，2026-12-14）
-- [ ] 0.3 授權：`jatos-mcp/` 採 GPL-3.0-or-later 或 Apache-2.0（design D8）
-- [ ] 0.4 CLI 是否提供部署指令（design D6；提案：第一版不提供）
+- [x] 0.3 授權：比照 JATOS parent repo，採 **Apache-2.0**（使用者，2026-12-14；design D8）
+- [x] 0.4 CLI 第一版**不提供**部署指令（使用者同意，2026-12-14；design D6）
 - [ ] 0.5 確認 design D1（以 `.jas` 為交接介面）、D3（接線檢查為警告）、D5（`build_id` 放 `studyInput`）
 
 ## 1. Spec（先於程式碼）
@@ -18,19 +18,24 @@
 - [ ] 1.3 `openspec validate add-jatos-study-toolset --strict` 通過（需要 openspec CLI；本次未執行）
 
 ## 2. 骨架
-- [ ] 2.1 `jatos-mcp/pyproject.toml`（全 ASCII；Python 3.13；`mcp[cli]`、`httpx`、`jsonschema`；無 `opensesame-*`）
-- [ ] 2.2 `src/jatos_mcp/server.py` 可由 stdio 啟動，且**以腳本方式啟動**也能匯入（BUG-019 的回歸測試）
-- [ ] 2.3 `jatos-mcp/LICENSE`（依 0.3）
-- [ ] 2.4 確認 fork 的 `.gitignore` 不會吞掉 `jatos-mcp/` 內需要的檔案（它忽略 `target`、`logs` 等名稱）
+- [x] 2.1 `jatos-mcp/pyproject.toml`（全 ASCII；Python 3.13；`mcp[cli]<2`、`httpx`；無 `opensesame-*`）
+      `mcp` 釘在 1.x：2.x 把 `FastMCP` 改名為 `MCPServer`，搬來的程式用的是 1.x API。升級另開 change。
+- [x] 2.2 `src/jatos_mcp/server.py` 可由 stdio 啟動，且**以腳本方式啟動**也能匯入（`test_script_launch.py`）
+- [x] 2.3 `jatos-mcp/LICENSE`（Apache-2.0）
+- [x] 2.4 確認 fork 的 `.gitignore` 不會吞掉 `jatos-mcp/` 內需要的檔案（它忽略 `target`、`logs` 等名稱）
 
 ## 3. 原樣搬移 JATOS client（design D9：先搬、測試綠、再泛化）
-- [ ] 3.1 憑證解析（`_credentials.py`）與其測試
-- [ ] 3.2 URL 正規化、錯誤 body 透傳、稽核紀錄（`_jatos_base`、`_jatos_http_error`、`_jatos_exc_text`、`_audit`）
-- [ ] 3.3 `get_jatos_status`、`list_jatos_studies`
-- [ ] 3.4 `get_jatos_study_url`、`list_jatos_batches`（study code；batch 唯讀）
-- [ ] 3.5 `list_jatos_results`、`export_jatos_results`
+- [x] 3.1 憑證解析（`_credentials.py`）與其測試
+- [x] 3.2 URL 正規化、錯誤 body 透傳、稽核紀錄（`_jatos_base`、`_jatos_http_error`、`_jatos_exc_text`、`_audit`）
+- [x] 3.3 `get_jatos_status`、`list_jatos_studies`
+- [x] 3.4 `get_jatos_study_url`、`list_jatos_batches`（study code；batch 唯讀）
+- [x] 3.5 `list_jatos_results`、`export_jatos_results`
 - [ ] 3.6 `mcp-interface` 中與類型無關的要求逐條搬入本目錄的 `specs/`，每條標明來源
-- [ ] 3.7 搬來的測試在新套件內全綠；記錄測試數作為基準
+- [x] 3.7 搬來的測試在新套件內全綠：**78 passed、4 skipped**（基準，2026-12-14）。
+      4 個 skip 需要 `jatos_results_drm.zip`（真機擷取的結果檔，留在私有來源 repo，不進這個公開 fork）；
+      呼叫 `jatos_import_study` 的 25 個測試延到 §6，清單見 `tests/PORTING.md`。
+- [x] 3.8 工具改名為 `<verb>_<noun>`：`get_jatos_status`、`list_jatos_studies`、`get_jatos_study_url`；
+      稽核紀錄改為 `JATOS_MCP_AUDIT_LOG`／`~/.jatos-mcp/audit.jsonl`（與搬移分開提交）
 
 ## 4. `build_jatos_study`
 - [ ] 4.1 來源目錄 → `.jzip`；同樣輸入兩次打包位元組相同

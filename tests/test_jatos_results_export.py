@@ -216,5 +216,5 @@ def test_list_results_fails_closed(monkeypatch):
 
 def test_prompt_names_all_four_tools():
     text = download_jatos_data_prompt("")[0].content.text
-    for tool in ("jatos_get_status", "jatos_list_studies", "list_jatos_results", "export_jatos_results"):
+    for tool in ("get_jatos_status", "list_jatos_studies", "list_jatos_results", "export_jatos_results"):
         assert tool in text, f"prompt template 應點名 {tool}"

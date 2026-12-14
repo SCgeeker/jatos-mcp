@@ -54,7 +54,9 @@ JATOS 對腳本只有一條要求：component 是一份載入 `jatos.js` 的 HTM
 - 修改 JATOS 本體（`app/`、`modules/`、`conf/`）。
 - `opensesame-osweb-mcp` 改為呼叫本工具集（另開 change）。
 
-## 待裁定（開工前需要答案的只有前兩項）
+## 待裁定
+
+> 第 1、2 項已於 2026-12-14 裁定：**Apache-2.0**；**CLI 第一版不提供部署**。
 
 1. **授權**：`opensesame-mcp` 宣告 `GPL-3.0-or-later`，本 fork 是 JATOS 的 `Apache-2.0`。
    把前者的程式碼搬進來，`jatos-mcp/` 要採哪個授權？（design D8）

@@ -28,7 +28,7 @@ from pydantic import Field
 mcp = FastMCP("jatos-mcp")
 
 
-def jatos_get_status(url: str, token: str = "") -> dict:
+def get_jatos_status(url: str, token: str = "") -> dict:
     """確認 JATOS 連線狀態。
 
     回傳 api_version, token_name, study_count；連線失敗時回傳 error。
@@ -66,7 +66,7 @@ def jatos_get_status(url: str, token: str = "") -> dict:
 
 
 @mcp.tool()
-def jatos_list_studies(url: str, token: str = "") -> list[dict]:
+def list_jatos_studies(url: str, token: str = "") -> list[dict]:
     """列出 JATOS 上所有 study 的 id、uuid、title。"""
     import httpx
     url = _jatos_base(url)  # harden-jatos-client：尾斜線／/jatos 後綴由工具吸收
@@ -92,8 +92,8 @@ def jatos_list_studies(url: str, token: str = "") -> list[dict]:
 def _audit(tool: str, event: str, args: dict) -> None:
     """將 agent 邊界事件（拒絕／刪除／部署）寫入稽核 log（JSON Lines，UTF-8）。
 
-    路徑取自環境變數 OPENSESAME_MCP_AUDIT_LOG，未設定時預設
-    ``~/.opensesame-mcp/audit.jsonl``（父目錄不存在則建立）。
+    路徑取自環境變數 JATOS_MCP_AUDIT_LOG，未設定時預設
+    ``~/.jatos-mcp/audit.jsonl``（父目錄不存在則建立）。
     args 中任何鍵名含 "token"（不分大小寫）一律遮蔽為 "***"，避免憑證外洩。
     稽核本身失敗（例如路徑不可寫）絕不可讓呼叫端的工具跟著失敗，
     故整段包在 try/except Exception: pass。
@@ -102,8 +102,8 @@ def _audit(tool: str, event: str, args: dict) -> None:
     from datetime import datetime, timezone
 
     try:
-        log_path_str = os.environ.get("OPENSESAME_MCP_AUDIT_LOG", "")
-        log_path = Path(log_path_str) if log_path_str else Path.home() / ".opensesame-mcp" / "audit.jsonl"
+        log_path_str = os.environ.get("JATOS_MCP_AUDIT_LOG", "")
+        log_path = Path(log_path_str) if log_path_str else Path.home() / ".jatos-mcp" / "audit.jsonl"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         safe_args = {k: ("***" if "token" in k.lower() else v) for k, v in args.items()}
         line = _json_mod.dumps(
@@ -377,7 +377,7 @@ def _jatos_run_url(url: str, token: str, study_id, batch_id=None,
 
 
 @mcp.tool()
-def jatos_get_study_url(url: str, token: str, study_uuid: str, batch_id: str = "",
+def get_jatos_study_url(url: str, token: str, study_uuid: str, batch_id: str = "",
                         worker_type: str = "GeneralMultiple") -> dict:
     """取得指定 study 的 run URL，並確認 study 在伺服器上存在。
 
@@ -440,7 +440,7 @@ def list_jatos_batches(url: str, token: str = "", study_uuid_or_id: str = "") ->
                 "study_uuid": None, "run_url": None, "jatos_gui_url": None,
                 "run_url_error": None}
     # with_run_url=False：見 _jatos_resolve_study 的說明——取碼會在伺服器上建立 StudyLink，
-    # 那不是一個發現工具該做的事。故本工具不回 run_url（需要連結請用 jatos_get_study_url）。
+    # 那不是一個發現工具該做的事。故本工具不回 run_url（需要連結請用 get_jatos_study_url）。
     resolved = _jatos_resolve_study(url, token, study_uuid_or_id, with_run_url=False)
     jf = {k: resolved.get(k) for k in
           ("study_id", "study_uuid", "run_url", "jatos_gui_url", "run_url_error")}
@@ -477,7 +477,7 @@ def _jatos_resolve_study(url: str, token: str, study_uuid_or_id, batch_id=None,
                          worker_type: str = "GeneralMultiple",
                          with_run_url: bool = True) -> dict:
     """GET /studies/properties，以 uuid==arg 或 str(id)==str(arg) 比對，回五個 JATOS 欄位。
-    not-found／連線錯誤 → ok:false、欄位 null、不 throw（lift 自 jatos_get_study_url）。
+    not-found／連線錯誤 → ok:false、欄位 null、不 throw（lift 自 get_jatos_study_url）。
 
     batch_id 由呼叫端一路傳進來：結果查詢若已用 batch 過濾，連結就必須屬於同一個 batch。
     這裡曾是 batch 資訊的斷點——工具收到的 batch_id 只送進 /results，沒有送進取碼，
@@ -514,7 +514,7 @@ def _jatos_resolve_study(url: str, token: str, study_uuid_or_id, batch_id=None,
             run_url_error = ("本工具刻意不取 study code：取碼並非唯讀動作"
                              "（JATOS 在該 batch／型態尚無 StudyLink 時會建立一筆），"
                              "發現工具不應在伺服器留下資料列。"
-                             "需要受試連結請用 jatos_get_study_url（可帶 batch_id 與 worker_type）。")
+                             "需要受試連結請用 get_jatos_study_url（可帶 batch_id 與 worker_type）。")
         return {
             "ok": True,
             "study_id": sid,
@@ -904,7 +904,7 @@ def get_server_build_resource() -> str:
 
 @mcp.resource("jatos://studies", mime_type="application/json")
 def get_jatos_studies_resource() -> str:
-    """JATOS 研究清單（mirror of jatos_list_studies tool）。
+    """JATOS 研究清單（mirror of list_jatos_studies tool）。
 
     憑證自 JATOS_URL / JATOS_TOKEN 環境變數 —— resource URI 無法帶 url/token，
     故 session 導入式憑證走 env；缺任一時**不 raise**，改回傳 error JSON
@@ -918,7 +918,7 @@ def get_jatos_studies_resource() -> str:
             {"error": "JATOS_URL / JATOS_TOKEN 環境變數未設定；此唯讀鏡像僅在人工監督的 session 設定這兩個變數時可用"},
             ensure_ascii=False,
         )
-    return _json.dumps(jatos_list_studies(url, token), ensure_ascii=False)
+    return _json.dumps(list_jatos_studies(url, token), ensure_ascii=False)
 
 
 # ── Prompts ───────────────────────────────────────────────────
@@ -931,13 +931,13 @@ def get_jatos_studies_resource() -> str:
 def download_jatos_data_prompt(
     study: str = Field(default="", description="JATOS study 的 uuid 或 id（留空則先列出所有 study）"),
 ) -> list[base.Message]:
-    target = f"study {study!r}" if study else "目標 study（先用 jatos_list_studies 選定）"
+    target = f"study {study!r}" if study else "目標 study（先用 list_jatos_studies 選定）"
     template = f"""你要從 JATOS 下載 {target} 的參與者結果並轉為 CSV。
 
 請依序：
 
-1. `jatos_get_status`（url, token）確認連線與 token 有效。
-2. `jatos_list_studies`（url, token）列出所有 study，確認要下載的 study uuid/id。
+1. `get_jatos_status`（url, token）確認連線與 token 有效。
+2. `list_jatos_studies`（url, token）列出所有 study，確認要下載的 study uuid/id。
 3. `list_jatos_results`（url, token, study_uuid_or_id）發現「什麼可下載」：
    幾筆結果、各 studyState（FINISHED/STARTED/DATA_RETRIEVED/ABORTED/FAIL/PRE）、幾位 worker。
 4. `export_jatos_results`（url, token, study_uuid_or_id, out_csv）下載 results zip → OpenSesame 格式 CSV。

@@ -66,7 +66,7 @@ def _install_fakes(monkeypatch, *, codes_body=None, codes_raises=False,
 def test_get_study_url_returns_study_code_link(monkeypatch):
     _install_fakes(monkeypatch, properties=[{"id": 42, "uuid": STUDY_UUID, "title": "T"}])
 
-    res = srv.jatos_get_study_url(BASE, "tok", STUDY_UUID)
+    res = srv.get_jatos_study_url(BASE, "tok", STUDY_UUID)
 
     assert res["ok"] is True and res["study_id"] == 42
     assert res["run_url"] == f"{BASE}/publix/{CODE}"
