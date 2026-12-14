@@ -209,6 +209,11 @@ def load_source(path: str | os.PathLike) -> StudySource:
     dir_name = src.data.get("dirName")
     if isinstance(dir_name, str) and dir_name and (root / dir_name).is_dir() and not (root / dir_name).is_symlink():
         src.assets_dir = root / dir_name
+    elif len(src.top_level_dirs) == 1 and not src.top_level_dirs[0].is_symlink():
+        # JATOS moves the only directory of an archive into place under data.dirName
+        # (ImportExportService.moveStudyAssetsDir), so a different name is not a rejection.
+        # jsPsych Builder exports look like this (dirName "experiment_0.1.0", folder "experiment").
+        src.assets_dir = src.top_level_dirs[0]
     return src
 
 

@@ -135,3 +135,12 @@ def test_top_level_extra_files_are_not_packaged(tmp_path):
 def test_never_raises(tmp_path):
     r = build_jatos_study(str(tmp_path / "missing"))
     assert r["ok"] is False and "error" in r
+
+
+def test_single_dir_with_other_name_is_packaged_under_dirname(tmp_path):
+    """jsPsych Builder 4.4.0: dirName "experiment_0.1.0", zip folder "experiment"."""
+    src = make_source(tmp_path / "s", data={"dirName": "experiment_0.1.0"}, dir_name="experiment")
+    r = build_jatos_study(str(src), str(tmp_path / "a.jzip"))
+    assert r["ok"], r
+    names = zipfile.ZipFile(r["jzip_path"]).namelist()
+    assert "experiment_0.1.0/index.html" in names and not any(n.startswith("experiment/") for n in names)

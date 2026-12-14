@@ -81,15 +81,15 @@ def _new_uuid() -> str:
     return str(_uuid.uuid4())
 
 
-def _unpack_export(export_path: Path, work: Path) -> Path:
+def _unpack_export(export_path: Path, work: Path, name: str = "export") -> Path:
     """A .jzip / .zip is unpacked into ``work``; a directory is used as is."""
     if export_path.is_dir():
         return export_path
     if not export_path.is_file():
-        raise AdoptRefused(f"Export not found: {export_path}")
+        raise AdoptRefused(f"{name.capitalize()} not found: {export_path}")
     if not zipfile.is_zipfile(export_path):
         raise AdoptRefused(f"{export_path.name} is neither a directory nor a zip archive (.jzip).")
-    dest = work / "export"
+    dest = work / name
     dest.mkdir()
     base = dest.resolve()
     with zipfile.ZipFile(export_path) as zf:
@@ -246,10 +246,38 @@ def _write_jas(path: Path, jas: dict) -> None:
     path.write_text(json.dumps(jas, ensure_ascii=False, indent=2) + "\n", "utf-8")
 
 
+#: Said on every first adoption without a seed (local JATOS 3.11.2 test, 2026-12-14).
+FIRST_ADOPT_ONLINE_NOTE = (
+    "The source was created from the export alone. If this study is ALREADY on a JATOS server, its "
+    "online component uuids are not in the source, so the first import would add new components and "
+    "turn the online ones inactive. In that case delete this source and adopt again with seed_from = "
+    "the study's JATOS export (export_jatos_study), so the source starts with the online identity.")
+
+
+def _load_seed(seed_path: Path, work: Path) -> StudySource:
+    """A JATOS export of the online study, used as the starting source (identity from the server)."""
+    seed_dir = _unpack_export(seed_path, work, "seed")
+    seed = load_source(seed_dir)
+    report = check_source(load_source(seed_dir))
+    missing = [e["message"] for e in report["errors"]
+               if e["code"] in ("JAS_MISSING", "JAS_MULTIPLE", "JAS_UNPARSEABLE", "JAS_NO_DATA",
+                                "STUDY_UUID_MISSING", "COMPONENT_UUID_MISSING", "ASSETS_DIR_MISSING",
+                                "DIRNAME_MISMATCH", "DIRNAME_MISSING")]
+    if missing:
+        raise AdoptRefused("seed_from must be the study's own JATOS export (one .jas with study and "
+                           "component uuids, plus its assets directory): " + "; ".join(missing))
+    return seed
+
+
 def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
                       component_map: list | None = None, components: list[dict] | None = None,
-                      study_title: str = "") -> dict:
-    """Merge a native export into ``source_dir`` (creating it on first use).  Raises AdoptRefused."""
+                      study_title: str = "", seed_from: str | Path | None = None) -> dict:
+    """Merge a native export into ``source_dir`` (creating it on first use).  Raises AdoptRefused.
+
+    ``seed_from``: on the first adoption only, the JATOS export of the study as it is online.
+    The source then starts as that export (online study uuid, component uuids, study input,
+    batches) and the native export is merged into it like any later adoption.
+    """
     source = Path(source_dir)
     export_path = Path(export_path)
     if source.exists() and not source.is_dir():
@@ -278,8 +306,26 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
         export_dir = _unpack_export(export_path, work)
         exp_jas, export_assets = _export_jas_and_assets(export_dir)
 
-        report: dict = {"first_time": first_time, "identity_created": []}
-        if first_time:
+        report: dict = {"first_time": first_time, "identity_created": [], "seeded_from": None,
+                        "notes": []}
+        base = existing
+        if seed_from:
+            if not first_time:
+                raise AdoptRefused("seed_from only applies when the source is created; this source "
+                                   "already has a .jas and keeps its identity.")
+            if study_title:
+                raise AdoptRefused("study_title cannot be combined with seed_from: the title comes "
+                                   "from the online study.")
+            base = _load_seed(Path(seed_from), work)
+            report["seeded_from"] = str(seed_from)
+            exp_uuid = (exp_jas or {}).get("data", {}).get("uuid")
+            if exp_uuid and exp_uuid != base.data.get("uuid"):
+                report["notes"].append(
+                    f"The export's study uuid ({exp_uuid}) differs from the online study's "
+                    f"({base.data.get('uuid')}). Expected for lab.js and jsPsych Builder (new uuid per "
+                    "export); for OSWeb it means the export belongs to another study. The online uuid "
+                    "is kept.")
+        if first_time and not seed_from:
             if exp_jas is not None:
                 jas = copy.deepcopy(exp_jas)
                 if study_title:
@@ -295,15 +341,16 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
                                   "uuid": c.get("uuid"), "new": True}
                                  for c in jas["data"]["componentList"]]
             report["dropped_source_components"] = []
+            report["notes"].append(FIRST_ADOPT_ONLINE_NOTE)
         else:
             if study_title:
                 raise AdoptRefused("study_title is only used when the source is created; the source's "
                                    "title is kept. Edit it in the source .jas.")
-            jas, pairing = _merged_jas(existing, exp_jas, export_assets, component_map, components)
+            jas, pairing = _merged_jas(base, exp_jas, export_assets, component_map, components)
             report.update(pairing)
             # a source made before identity was required (e.g. an old OSWeb export) gets it now, once
             report["identity_created"] = _fill_identity(jas)
-            jas_name = existing.jas_path.name
+            jas_name = base.jas_path.name
         dir_name = jas["data"]["dirName"]
         for entry, comp in zip(report["pairing"], jas["data"]["componentList"]):
             entry["uuid"] = comp["uuid"]
@@ -321,7 +368,7 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
         # swap in: keep the previous assets as a backup next to the source
         source.mkdir(parents=True, exist_ok=True)
         backup = None
-        if not first_time:
+        if base is existing and not first_time:
             backup = source.parent / f"{source.name}.adopt-backup"
             if backup.exists():
                 shutil.rmtree(backup)

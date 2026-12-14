@@ -30,7 +30,7 @@ def script_mode_server():
         yield mod
     finally:
         sys.modules.pop("server_script_mode_build", None)
-        for name in ("adopt", "build", "check", "study_source"):
+        for name in ("adopt", "build", "check", "study_source", "study_input"):
             sys.modules.pop(name, None)
         if added:
             sys.path.remove(pkg_dir)
@@ -38,7 +38,8 @@ def script_mode_server():
 
 def test_tools_are_registered():
     names = {t.name for t in srv.mcp._tool_manager.list_tools()}
-    assert {"build_jatos_study", "check_jatos_study"} <= names
+    assert {"build_jatos_study", "check_jatos_study", "export_jatos_study",
+            "check_jatos_study_input"} <= names
 
 
 def test_package_mode_calls(tmp_path):
@@ -64,3 +65,9 @@ def test_script_mode_adopt(script_mode_server, tmp_path):
                                              adopt_from=str(folder), study_title="T")
     assert r["ok"] is True, r
     assert r["adopt"]["first_time"] is True
+
+
+def test_script_mode_study_input_import(script_mode_server, tmp_path):
+    # no server needed: an unreadable source is answered before any request
+    r = script_mode_server.check_jatos_study_input("http://127.0.0.1:1", "t", str(tmp_path / "none"))
+    assert r["ok"] is False and "cannot read" in r["error"]

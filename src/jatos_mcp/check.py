@@ -140,13 +140,15 @@ def _check_study(src: StudySource) -> None:
     else:
         for problem in dir_name_problems(dir_name):
             src.error("DIRNAME_INVALID", f"dirName '{dir_name}' {problem}.", dir_name=dir_name)
+        if src.assets_dir is not None and src.assets_dir.name != dir_name:
+            src.warn("DIRNAME_MISMATCH", f"data.dirName is '{dir_name}' but the only directory is "
+                     f"'{src.assets_dir.name}'. JATOS renames the only directory to dirName on import, "
+                     "and build_jatos_study packages it under dirName, so this works; rename the folder "
+                     "to keep the source tidy.", dir_name=dir_name, found=src.assets_dir.name)
         if src.assets_dir is None:
             if (src.root / dir_name).is_symlink():
                 src.error("SYMLINK", f"The assets directory '{dir_name}' is a symbolic link; packaging "
                           "would copy content from outside the source.", path=dir_name)
-            elif len(dirs) == 1:
-                src.error("DIRNAME_MISMATCH", f"data.dirName is '{dir_name}' but the only directory is "
-                          f"'{dirs[0]}'. Rename one so they match.", dir_name=dir_name, found=dirs[0])
             else:
                 src.error("ASSETS_DIR_MISSING", f"No study assets directory '{dir_name}' next to {jas}.",
                           dir_name=dir_name, found=dirs)

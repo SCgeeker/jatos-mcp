@@ -158,7 +158,7 @@ def build_source(src: StudySource, out_path: str | Path | None = None) -> dict:
         pass
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    dir_name = src.assets_dir.name
+    dir_name = src.data["dirName"]  # JATOS's name for it, even if the folder is named otherwise
     tmp = out.with_name(out.name + ".partial")
     with zipfile.ZipFile(tmp, "w") as zf:
         zf.writestr(_zinfo(src.jas_path.name, False),
@@ -194,21 +194,24 @@ def build_source(src: StudySource, out_path: str | Path | None = None) -> dict:
 
 def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
                       component_map: list | None = None, components: list[dict] | None = None,
-                      study_title: str = "") -> dict:
+                      study_title: str = "", seed_from: str = "") -> dict:
     """Package a study source directory into a deterministic .jzip.  Never raises.
 
     With ``adopt_from`` (a native export: .jzip or folder), the export is first merged into
     ``source_dir`` (see adopt.py), which keeps the study's identity and study input; the
-    source is created on first use.  ``component_map``, ``components`` and ``study_title``
+    source is created on first use (from ``seed_from``, the study's JATOS export, when the study
+    is already online).  ``component_map``, ``components``, ``study_title`` and ``seed_from``
     only apply to adoption.
     """
     adopted = None
     try:
         if adopt_from:
             adopted = adopt_into_source(source_dir, adopt_from, component_map=component_map,
-                                        components=components, study_title=study_title)
-        elif component_map is not None or components or study_title:
-            raise BuildRefused("component_map, components and study_title only apply with adopt_from.")
+                                        components=components, study_title=study_title,
+                                        seed_from=seed_from or None)
+        elif component_map is not None or components or study_title or seed_from:
+            raise BuildRefused("component_map, components, study_title and seed_from only apply with "
+                               "adopt_from.")
         result = build_source(load_source(source_dir), out_path or None)
     except (BuildRefused, AdoptRefused) as exc:
         out = {"ok": False, "error": str(exc)}

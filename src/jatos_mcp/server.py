@@ -850,7 +850,8 @@ def check_jatos_study(source_dir: str) -> dict:
 @mcp.tool()
 def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
                       component_map: list[int | None] | None = None,
-                      components: list[dict] | None = None, study_title: str = "") -> dict:
+                      components: list[dict] | None = None, study_title: str = "",
+                      seed_from: str = "") -> dict:
     """Package a study source directory into a .jzip, deterministically.
 
     source_dir: one .jas + the assets directory. out_path: where to write the .jzip
@@ -875,13 +876,117 @@ def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
     source index to inherit from, or null = new component). If source_dir has no .jas yet it is
     created once (from the export's .jas, filling missing uuids; or for a folder without .jas
     from components=[{"title", "html_file_path"}] or its only HTML file, titled study_title).
+    seed_from: on that FIRST adoption of a study that is ALREADY on a JATOS server, the study's
+    JATOS export (.jzip from export_jatos_study). The source then starts with the online study
+    uuid, component uuids, study input and batches; without it the first import adds new
+    components and turns the online ones inactive (seen on JATOS 3.11.2).
     """
     try:
         from .build import build_jatos_study as _build
     except ImportError:
         from build import build_jatos_study as _build
     return _build(source_dir, out_path, adopt_from=adopt_from, component_map=component_map,
-                  components=components, study_title=study_title)
+                  components=components, study_title=study_title, seed_from=seed_from)
+
+
+@mcp.tool()
+def export_jatos_study(url: str, token: str = "", study_uuid_or_id: str = "", out_path: str = "") -> dict:
+    """Download a study's JATOS export (.jzip) from the server. Read-only.
+
+    Use it as seed_from for the first build_jatos_study(adopt_from=...) of a study that is already
+    online, so the source starts with the server's study and component uuids, study input and
+    batches. GET /jatos/api/v1/studies/{id}: JATOS writes a temporary archive and deletes it after
+    streaming; nothing on the server changes. out_path defaults to ./jatos_study_<uuid>.jzip.
+    Returns ok, study_id, study_uuid, run_url (always null here), jatos_gui_url, jzip_path, bytes.
+    """
+    import httpx
+    url = _jatos_base(url)
+    nulls = {"study_id": None, "study_uuid": None, "run_url": None, "jatos_gui_url": None}
+    token, _cred_err = _resolve_jatos_token(url, token)
+    if _cred_err:
+        return {"ok": False, "error": _cred_err, **nulls}
+    resolved = _jatos_resolve_study(url, token, study_uuid_or_id, with_run_url=False)
+    jf = {k: resolved.get(k) for k in ("study_id", "study_uuid", "run_url", "jatos_gui_url")}
+    if not resolved.get("ok"):
+        return {"ok": False, "error": resolved.get("error", "study not found"), **jf}
+    out = Path(out_path or f"jatos_study_{resolved['study_uuid']}.jzip")
+    if out.suffix.lower() != ".jzip":
+        return {"ok": False, "error": f"out_path must end in .jzip, got '{out.name}'", **jf}
+    try:
+        r = httpx.get(f"{url}/jatos/api/v1/studies/{resolved['study_id']}",
+                      headers={"Authorization": f"Bearer {token}", "Accept": "application/zip"},
+                      timeout=120)
+        if r.status_code != 200:
+            return {"ok": False, "error": _jatos_http_error(r, "study export failed"), **jf}
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(r.content)
+    except Exception as e:
+        return {"ok": False, "error": _jatos_exc_text(e, "study export failed"), **jf}
+    return {"ok": True, **jf, "title": resolved.get("title"), "jzip_path": str(out.resolve()),
+            "bytes": len(r.content),
+            "summary": f"exported '{resolved.get('title')}' (id {jf['study_id']}) to {out.name}"}
+
+
+@mcp.tool()
+def check_jatos_study_input(url: str, token: str = "", source_dir: str = "",
+                            write_back: bool = False) -> dict:
+    """Compare the study input on the server with the study source's, before an import. Read-only
+    on the server.
+
+    An overwrite import REPLACES the online study input with the source's (confirmed on JATOS
+    3.11.2), and researchers often edit study input in the JATOS GUI, so an online edit would be
+    lost. The source owns the study input: when they differ, look at the difference and either
+    keep the source (the import will overwrite the server) or pass write_back=True to copy the
+    server's value into the source .jas first. The reserved jatos_mcp_build_id key is ignored;
+    null, "" and {} count as empty. The study is looked up by the source's uuid; a study that is
+    not on the server yet has nothing to compare (same: true, server_study_exists: false).
+    Returns ok, same, source, server, only_in_source/only_on_server/changed (objects),
+    written_back, plus study_id, study_uuid, run_url (null), jatos_gui_url.
+    """
+    import httpx
+    try:
+        from .study_input import diff_study_input, source_study_input, write_back as _write_back
+    except ImportError:
+        from study_input import diff_study_input, source_study_input, write_back as _write_back
+    url = _jatos_base(url)
+    nulls = {"study_id": None, "study_uuid": None, "run_url": None, "jatos_gui_url": None}
+    try:
+        source_value, key, src = source_study_input(source_dir)
+    except Exception as e:
+        return {"ok": False, "error": f"cannot read the study source: {e}", **nulls}
+    study_uuid = src.data.get("uuid")
+    if not study_uuid:
+        return {"ok": False, "error": "the source .jas has no data.uuid", **nulls}
+    token, _cred_err = _resolve_jatos_token(url, token)
+    if _cred_err:
+        return {"ok": False, "error": _cred_err, **nulls, "study_uuid": study_uuid}
+    resolved = _jatos_resolve_study(url, token, study_uuid, with_run_url=False)
+    jf = {k: resolved.get(k) for k in ("study_id", "study_uuid", "run_url", "jatos_gui_url")}
+    if not resolved.get("ok"):
+        if "not found" in str(resolved.get("error", "")):
+            return {"ok": True, "same": True, "server_study_exists": False, "source": source_value,
+                    "server": None, "written_back": False, **jf, "study_uuid": study_uuid,
+                    "summary": "study not on the server yet: nothing to compare"}
+        return {"ok": False, "error": resolved.get("error"), **jf}
+    try:
+        r = httpx.get(f"{url}/jatos/api/v1/studies/{resolved['study_id']}/properties",
+                      headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                      timeout=10)
+        if r.status_code != 200:
+            return {"ok": False, "error": _jatos_http_error(r, "study properties"), **jf}
+        server_value = (r.json().get("data") or {}).get("studyInput")
+    except Exception as e:
+        return {"ok": False, "error": _jatos_exc_text(e, "study properties"), **jf}
+    d = diff_study_input(source_value, server_value)
+    written = False
+    if write_back and not d["same"]:
+        _write_back(src, key, server_value)
+        written = True
+    summary = ("study input identical on server and source" if d["same"] else
+               "study input differs" + ("; server value written into the source" if written else
+                                        "; an import would overwrite the server's value"))
+    return {"ok": True, "server_study_exists": True, **d, "written_back": written, **jf,
+            "summary": summary}
 
 
 def _covered_sources(path: str) -> list:

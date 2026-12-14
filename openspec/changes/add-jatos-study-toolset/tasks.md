@@ -47,6 +47,8 @@
 
 - [x] 4.5 收編原生匯出（design D1 adopt）：`build_jatos_study(adopt_from=…)`；身分、studyInput、batchList 由來源持有；
   component 依位置配對、數量不同需 `component_map`；無 `.jas` 時一次性建立（`tests/test_adopt.py`）
+- [x] 4.5b 本機實測回饋：第一次 adopt 可 `seed_from` 線上 study 的 JATOS 匯出（新增唯讀 `export_jatos_study`）；
+  單一目錄名與 `dirName` 不同改為警告、打包時寫在 `dirName/` 下（`tests/test_seed_and_study_input.py`）
 - [ ] 4.6 以真實原生匯出驗收 adopt（lab.js、jsPsych Builder、OSWeb 各一份重匯出）——本機產生，不入公開庫
 
 ## 5. `check_jatos_study`
@@ -59,7 +61,9 @@
 - [ ] 6.2 **待查**：多 component study 就地更新時，JATOS 如何處理來源中已不存在的線上 component（本機 JATOS 實測，先於規範）
 - [ ] 6.3 依 6.2 的結果寫入規範，再實作多 component 的配對與線上設定保留
 - [ ] 6.4 內容量級比較改為「標題、component 數、assets 總大小」
-- [ ] 6.5 **待查**：就地更新後線上 `studyInput` 是否換成新值（design D5 (b)）
+- [x] 6.5 就地更新後線上 `studyInput` 會整份換成 `.jas` 值（原始碼＋本機 3.11.2 實測；design D5 (b)）
+- [x] 6.6a `check_jatos_study_input`：匯入前比對伺服器與來源的 studyInput，可 `write_back`（只發 GET）
+- [ ] 6.6b `import_jatos_study` 的 pre-flight 呼叫 6.6a，有差異需明示確認
 
 ## 7. 取回資料的擴充
 - [ ] 7.1 結果資料不假設格式：每筆 component result 原樣存檔，另附 metadata

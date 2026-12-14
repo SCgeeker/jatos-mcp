@@ -27,8 +27,11 @@ for every new script type.
 ### Requirement: A study source directory is an unpacked JATOS study archive
 
 A **study source directory** SHALL consist of exactly one JAS file (`*.jas`, JSON, schema `"version": "3"`)
-and exactly one study assets directory whose name equals the JAS file's `data.dirName`. This is the layout
-a `.jzip` has when unpacked.
+and exactly one study assets directory, normally named after the JAS file's `data.dirName`. This is the layout
+a `.jzip` has when unpacked. When the only directory has another name, JATOS renames it to `data.dirName` on
+import (`ImportExportService.moveStudyAssetsDir`), so the source is still valid; `check_jatos_study` SHALL warn
+and `build_jatos_study` SHALL package the directory under `data.dirName`. jsPsych Builder 4.4.0 exports have
+this shape (`dirName` `experiment_0.1.0`, folder `experiment`; local verification, 2026-12-14).
 
 The study source directory is the hand-over interface between a script-type toolset and this toolset. Using
 JATOS's own archive layout, rather than a manifest format of our own, means a study exported from the JATOS
@@ -45,10 +48,11 @@ to keep in step with JATOS.
 - WHEN a directory contains more than one `*.jas` file
 - THEN `check_jatos_study` SHALL report an error naming both files
 
-#### Scenario: The assets directory name must match dirName
+#### Scenario: A differently named single assets directory is a warning
 
 - WHEN the JAS file's `data.dirName` is `abc` and the only subdirectory is named `xyz`
-- THEN `check_jatos_study` SHALL report an error stating both names
+- THEN `check_jatos_study` SHALL report a warning stating both names, and no error
+- AND `build_jatos_study` SHALL write the assets under `abc/` in the archive
 
 ### Requirement: Study and component identity is carried by the source, never generated at packaging
 
@@ -120,6 +124,44 @@ long-lived copy that owns identity and study input, and a native export is mater
 - THEN the first adoption SHALL write a component uuid into the source
 - AND the second adoption SHALL keep that uuid while taking the new `htmlFilePath`
 
+When the study is already on a JATOS server, the first adoption SHALL accept `seed_from`: the study's JATOS
+export (`export_jatos_study`, a read-only `GET /jatos/api/v1/studies/{id}`). The source SHALL then start as that
+export, with the online study uuid, component uuids, study input and batches, and the native export SHALL be
+merged into it like any later adoption. Without a seed, the first adoption's response SHALL say that an already
+online study needs one. On a local JATOS 3.11.2 (2026-12-14) the unseeded first adoption of an online OSWeb
+study minted its own component uuid, and the next import added a component and turned the online one inactive.
+
+#### Scenario: A seeded first adoption keeps the online component
+
+- WHEN the online study has component uuid C and an OSWeb export without component uuid is adopted with
+  `seed_from` set to the study's JATOS export
+- THEN the source SHALL hold component uuid C with the export's `htmlFilePath`
+- AND the source's study input SHALL be the online one
+
+### Requirement: The source owns the study input, and a difference with the server is shown before import
+
+`check_jatos_study_input` SHALL compare the study input on the server with the source's, ignoring
+`jatos_mcp_build_id` and treating `null`, `""` and `{}` as empty, and SHALL only send GET requests. When they
+differ it SHALL list the difference and SHALL leave the source unchanged unless `write_back` is set, in which
+case it SHALL copy the server's value (without the build identifier) into the source's JAS file.
+
+An overwrite import replaces the online study input wholesale with the JAS value (JATOS
+`StudyService.updateStudyCommon`; confirmed on a local JATOS 3.11.2, 2026-12-14). Researchers are encouraged to
+change the study input in the JATOS GUI and it is not among the online settings an import keeps, so an online
+change would be lost silently. `import_jatos_study` SHALL run this comparison in its pre-flight and refuse a
+difference without explicit confirmation (tasks 6.6).
+
+#### Scenario: An online edit is reported
+
+- WHEN the server's study input is `{"n":5}` and the source's is `{"n":3}`
+- THEN the result SHALL report `same: false` and list `n` as changed
+- AND the source SHALL be unchanged
+
+#### Scenario: Write-back makes them equal
+
+- WHEN the same comparison runs with `write_back` set, and then runs again without it
+- THEN the second run SHALL report `same: true`
+
 ### Requirement: Packaging is deterministic and changes nothing but the build identifier
 
 `build_jatos_study` SHALL produce a `.jzip` from a study source directory. Packaging the same source twice
@@ -187,9 +229,9 @@ Errors SHALL cover conditions that make the study undeployable or broken on arri
 duplicated, unparseable, or fails a rule the JATOS importer itself applies (supported `version`; titles present,
 at most 255 characters and free of HTML; a valid `dirName`; `htmlFilePath` matching JATOS's path pattern;
 study, component and batch input that is JSON text; known worker types); identity is missing or duplicated;
-a component's `htmlFilePath` does not exist inside the assets directory or resolves outside it; the assets
-directory name differs from `data.dirName`; there is more than one top-level directory; the assets contain a
-symbolic link.
+a component's `htmlFilePath` does not exist inside the assets directory or resolves outside it; no directory
+named `data.dirName` exists and the top level does not hold exactly one directory; there is more than one
+top-level directory; the assets contain a symbolic link.
 
 The importer rules are taken from the JATOS source of the version this toolset targets
 (`ImportExportService`, `StudyDeserializer`, `StudyProperties`, `ComponentProperties`, `BatchProperties`),

@@ -63,9 +63,18 @@ def test_unsupported_version_is_error_legacy_is_warning(tmp_path):
 def test_dirname_mismatch_states_both_names(tmp_path):
     src = make_source(tmp_path / "s", data={"dirName": "abc"}, dir_name="xyz")
     r = check_jatos_study(str(src))
-    assert "DIRNAME_MISMATCH" in codes(r["errors"])
-    e = next(e for e in r["errors"] if e["code"] == "DIRNAME_MISMATCH")
-    assert e["dir_name"] == "abc" and e["found"] == "xyz"
+    # JATOS renames the only directory to dirName on import (ImportExportService.moveStudyAssetsDir):
+    # a warning, not an error (jsPsych Builder 4.4.0 exports look like this)
+    assert r["ok"] is True
+    w = next(w for w in r["warnings"] if w["code"] == "DIRNAME_MISMATCH")
+    assert w["dir_name"] == "abc" and w["found"] == "xyz"
+
+
+def test_dirname_mismatch_with_two_dirs_is_error(tmp_path):
+    src = make_source(tmp_path / "s", data={"dirName": "abc"}, dir_name="xyz")
+    (src / "other").mkdir()
+    r = check_jatos_study(str(src))
+    assert {"ASSETS_DIR_MISSING", "DIRS_MULTIPLE"} <= set(codes(r["errors"]))
 
 
 @pytest.mark.parametrize("name", ["study_assets", "bad name", "a:b"])
