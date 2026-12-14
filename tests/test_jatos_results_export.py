@@ -76,7 +76,8 @@ ALL_STATES = ("PRE", "STARTED", "DATA_RETRIEVED", "FINISHED", "ABORTED", "FAIL")
 def _archive_params():
     raw = os.environ.get(RESULTS_ZIP_ENV, "").strip()
     if not raw:
-        return [pytest.param(None, id="synthetic")]
+        return [pytest.param(None, id="synthetic"),
+                pytest.param("empty-first", id="synthetic-empty-first")]
     paths = [p.strip() for p in raw.split(os.pathsep) if p.strip()]
     return [pytest.param(p, id="local-%d" % i) for i, p in enumerate(paths)]
 
@@ -118,6 +119,28 @@ def _expected(zip_bytes: bytes) -> dict:
     return {"order": order, "rows": rows, "state": state, "meta": meta}
 
 
+def _empty_first_archive() -> bytes:
+    """Real archives can open with a result that has no rows (participant left before the first
+    trial: data.txt is just "["), so the first record comes from a later result."""
+    meta = {"data": [{"studyResults": [
+        {"id": 31, "studyState": "STARTED", "workerId": 4},
+        {"id": 32, "studyState": "FINISHED", "workerId": 5},
+        {"id": 33, "studyState": "ABORTED", "workerId": 6}]}]}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("study_result_31/comp-result_1/data.txt", "[")
+        zf.writestr("study_result_32/comp-result_2/data.txt",
+                    json.dumps({"data": [{"a": i, "": "x"} for i in range(4)]}))
+        zf.writestr("study_result_33/comp-result_3/data.txt", '[{"a":1},\n{"a":2},\n')
+        zf.writestr("metadata.json", json.dumps(meta))
+    return buf.getvalue()
+
+
+def _first_rid_with_rows(exp: dict):
+    """The result the first record comes from: the first one in archive order that has rows."""
+    return next(rid for rid in exp["order"] if exp["rows"][rid] > 0)
+
+
 def _rows_in_state(exp: dict, wanted: str) -> int:
     return sum(n for rid, n in exp["rows"].items() if not wanted or exp["state"][rid] == wanted)
 
@@ -127,6 +150,8 @@ def archive(request):
     """`(zip_bytes, expected)` for the synthetic archive or each file in JATOS_MCP_RESULTS_ZIP."""
     if request.param is None:
         data = _synthetic_archive()
+    elif request.param == "empty-first":
+        data = _empty_first_archive()
     else:
         path = request.param
         if not os.path.isfile(path):
@@ -198,7 +223,7 @@ def test_records_from_fixture_prepends_metadata_and_drops_empty_key(archive):
     assert records, "封存裡沒有任何列"
     r0 = records[0]
     rid = r0["jatos_result_id"]
-    assert rid == exp["order"][0]
+    assert rid == _first_rid_with_rows(exp)
     worker, state = exp["meta"].get(rid, (None, None))
     assert r0["worker_id"] == worker
     assert r0["studyState"] == state
@@ -266,7 +291,7 @@ def test_export_writes_opensesame_csv(tmp_path, monkeypatch, archive):
     assert text.startswith('"jatos_result_id","worker_id","studyState"')  # QUOTE_ALL + header first
     rows = list(csv.DictReader(io.StringIO(text)))
     assert len(rows) == res["row_count"]
-    first = exp["order"][0]
+    first = _first_rid_with_rows(exp)
     assert rows[0]["jatos_result_id"] == str(first)
     assert rows[0]["studyState"] == str(exp["meta"].get(first, (None, ""))[1] or "")
 
