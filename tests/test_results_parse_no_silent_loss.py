@@ -126,6 +126,21 @@ def test_unparsable_lines_are_counted():
     assert empty == [], empty
 
 
+@pytest.mark.parametrize("raw", ["[", "[\n", "]", "[\n]\n", " [ \n"])
+def test_bare_array_shell_is_not_a_bad_line(raw):
+    """受試者在第一個 trial 前離開：data.txt 只有 `[`。那是陣列外殼，不是遺失的資料；
+    計成壞行會讓 `unparsed_lines` 等於空 result 數，誇大資料流失（mindprobe 實測）。"""
+    assert srv._parse_data_txt(raw) == ([], None, 0)
+
+
+def test_shell_only_result_is_empty_not_bad():
+    zb = _zip_bytes([(11, "FINISHED", _finished_blob(_rows(3, "a"))), (22, "STARTED", "[")])
+    recs, _ids, bad, empty = srv._records_from_results_zip(zb)
+    assert len(recs) == 3
+    assert bad == 0
+    assert empty == [22], empty
+
+
 def test_result_with_zero_rows_is_named():
     """回報一筆卻一列都沒進來，比省略它更糟——呼叫端被告知資料在裡面。"""
     zb = _zip_bytes([

@@ -585,7 +585,9 @@ def _parse_data_txt(raw: str) -> tuple:
         rows = []
         for line in raw.splitlines():
             line = line.strip()
-            if not line:
+            # 只有 `[` 或 `]` 的行是陣列外殼，不是資料：受試者在第一個 trial 前離開時
+            # data.txt 就只有 `[`。計成壞行會讓 bad_lines 等於空 result 數、誇大流失。
+            if not line or line in ("[", "]"):
                 continue
             # osweb parse_jatos_results：剝掉未封閉陣列的外殼再解析
             if line.startswith("[{"):
