@@ -90,4 +90,8 @@
 - [ ] 9.2 其中一個改動後再次 `import`（就地更新）：study id、連結、既有結果不變
 - [ ] 9.3 人工作答一次後 `export_jatos_results` 取回該筆資料
 - [x] 9.4 更新 `jatos-mcp/README.md` 的狀態與用法
-- [ ] 9.5 泛化後的 `import_jatos_study` 尚未在真實 JATOS 上跑過（本機實測用的是泛化前的流程與手動匯入）
+- [x] 9.5 泛化後的 `import_jatos_study` 已在本機 JATOS 3.11.2 實測（2026-12-15，28bc9e7）：jatos.org 46 個官方範例中
+      42 個全新匯入與就地更新皆成功；4 個 `.jas` 路徑以 `/` 開頭的 zip 被 adopt 與 JATOS 一致拒絕（HTTP 400）。
+      鎖定的 study 拒絕時零寫入；省略 token 可由憑證來源解析。
+      注意：上游範例之間可能共用 study／component／batch uuid（Dot Density 與 Binocular Rivalry），
+      全新匯入第二個時會被當成同一個 study 而觸發覆蓋閘，這是範例本身的問題，不是閘的誤判。
