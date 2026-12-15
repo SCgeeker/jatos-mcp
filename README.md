@@ -67,3 +67,5 @@ fork 內的 `jatos-api.yaml` 與 `modules/gui/conf/gui.routes` 是本工具集�
 - [`openspec/changes/add-jatos-study-toolset/design.md`](openspec/changes/add-jatos-study-toolset/design.md) — 設計決定與理由
 - [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md) — 任務清單
 - [`openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md) — 規範 delta
+
+English: [README.en.md](README.en.md)

@@ -2277,5 +2277,10 @@ def download_jatos_data_prompt(
 
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point of the `jatos-mcp` command: run the MCP server on stdio."""
     mcp.run()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,32 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Run the test suite
+        run: uv run --python ${{ matrix.python }} pytest -q
+      - name: Install the wheel and run both commands
+        shell: bash
+        run: |
+          uv build --wheel -o dist
+          uv venv --python ${{ matrix.python }} smoke
+          if [ -d smoke/Scripts ]; then bin=smoke/Scripts; else bin=smoke/bin; fi
+          uv pip install --python "$bin/python" dist/*.whl
+          "$bin/jatos-cli" --help
+          "$bin/python" -c "from jatos_mcp.server import main, mcp; import asyncio; n = len(asyncio.run(mcp.list_tools())); print(n, 'tools'); assert n == 15"
