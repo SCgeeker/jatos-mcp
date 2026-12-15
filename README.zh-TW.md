@@ -8,6 +8,8 @@ jatos-mcp 讓 AI 用戶端（Claude 或其他 MCP 用戶端）把 study 打包�
 > **狀態：打包、檢查、部署、取回資料四項都已實作，測試全數通過。**
 > 已在本機 JATOS 3.11.2 與 3.11.3 上驗收（見
 > [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)）。
+> 讀取 study 與 batch 屬性（`get_jatos_study_properties`）另在兩台公開的 JATOS 伺服器上做過唯讀實測（見
+> [`openspec/changes/add-jatos-properties-read/tasks.md`](openspec/changes/add-jatos-properties-read/tasks.md)）。
 > 授權：Apache-2.0（見 `LICENSE`）。
 
 ## 安裝
@@ -148,9 +150,9 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
   `jatos.js`。匯入、作答、取回結果與就地更新已在帶 `/lab/` 前綴的 JATOS 3.11.3 上實測。
 - **放在 assets 子資料夾裡的 component 頁面仍要寫 `jatos.js`**，不要寫 `../jatos.js`：JATOS 把每個 component 都放在
   `/publix/<study result>/<component uuid>/start` 提供，往上一層會回 404。`check_jatos_study` 會對這種寫法提出警告（`JATOS_JS_PARENT_PATH`）。
-- 身分檢查只看得到 token 使用者是成員的 study。
+- 身分檢查只看得到 token 使用者是成員的 study。來源的 uuid 若屬於您不是成員的 study，JATOS 本身會以 HTTP 403 拒絕匯入；這時結果會帶 `hint`，指向 `build_jatos_study(new_identity=True)`。
 - **不直接編輯 study 與 batch 屬性。** batch 屬性（worker type、人數上限、batchInput 等）依政策唯讀（design D7）；study 的六項線上設定（`endRedirectUrl`、`studyEntryMsg`、comments、linearStudy、allowPreview、groupStudy）在匯入時保留，其他 study 屬性只能經由來源 `.jas` 匯入改變。這些屬性可用 `get_jatos_study_properties` 與 `list_jatos_batches` 讀取；修改請在 JATOS 網頁上進行。JATOS REST API 1.1.0 其實提供 PATCH 端點（`/studies/{id}/properties`、`/batches/{id}`），這是 jatos-mcp 自己的設計選擇，不是 JATOS 的限制。
-- 已驗證的 JATOS 版本是 3.11.2（完整驗收）與 3.11.3（前綴測試），REST API 皆為 1.1.0。
+- 已驗證的 JATOS 版本是 3.11.2（完整驗收）與 3.11.3（前綴測試與屬性讀取），REST API 皆為 1.1.0；屬性讀取另在兩台公開的 JATOS 伺服器（REST API 1.1.0）上確認。
 
 ## 文件
 
@@ -162,3 +164,9 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
 - [`openspec/changes/add-jatos-study-toolset/design.md`](openspec/changes/add-jatos-study-toolset/design.md) — 設計決定與理由
 - [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md) — 任務清單
 - [`docs/zh-TW/spec-jatos-study.md`](docs/zh-TW/spec-jatos-study.md) — 規範 delta（`jatos-study`）中文譯本；原文為 [`spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md)
+
+讀取 study 與 batch 屬性（change `add-jatos-properties-read`）：
+
+- [`openspec/changes/add-jatos-properties-read/proposal.md`](openspec/changes/add-jatos-properties-read/proposal.md) — 為什麼、裁定、改什麼
+- [`openspec/changes/add-jatos-properties-read/tasks.md`](openspec/changes/add-jatos-properties-read/tasks.md) — 任務清單與真機實測紀錄
+- [`docs/zh-TW/spec-jatos-properties.md`](docs/zh-TW/spec-jatos-properties.md) — 規範 delta（`jatos-study`）中文譯本；原文為 [`spec.md`](openspec/changes/add-jatos-properties-read/specs/jatos-study/spec.md)
