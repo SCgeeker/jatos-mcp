@@ -15,7 +15,8 @@ from __future__ import annotations
 import json
 
 STUDY_FIELDS = ("title", "description", "locked", "active", "groupStudy", "linearStudy",
-                "allowPreview", "dirName", "comments", "endRedirectUrl", "studyEntryMsg")
+                "allowPreview", "dirName", "comments", "endRedirectUrl", "studyEntryMsg",
+                "groupSessionWriteScope")
 COMPONENT_FIELDS = ("title", "htmlFilePath", "active", "reloadable", "comments")
 BATCH_FIELDS = ("title", "active", "maxActiveMembers", "maxTotalMembers", "maxTotalWorkers",
                 "allowedWorkerTypes", "comments")

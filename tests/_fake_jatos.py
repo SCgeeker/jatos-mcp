@@ -161,6 +161,9 @@ class FakeJatos:
             return Resp(404, body={"error": f"unrouted POST {path}"})
         if "import" in self.fail:
             return Resp(500, body={"code": "IO_ERROR", "message": "cross-device rename failed"})
+        if "import403" in self.fail:  # uuid owned by a study the token's user cannot see
+            return Resp(403, body={"message": "An component of the imported study has the "
+                                              "same UUID as an existing component."})
         data = files["study"][1].read()
         resp = self._import(data)
         if self.import_body is not None:

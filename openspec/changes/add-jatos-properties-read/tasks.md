@@ -16,4 +16,10 @@
 
 ## 4. 實測（csc 的電腦）
 - [ ] 4.1 本機 JATOS 3.11.3（9000）：多 component、多 batch、group study 的回應形狀與 schema 一致
-- [ ] 4.2 cortex：`apiVersion`、`withBatchProperties` 生效、欄位名稱、`members` 實際內容、只發 GET（csc 指定的 study）
+- [x] 4.2 cortex：`apiVersion`、`withBatchProperties` 生效、欄位名稱、`members` 實際內容、只發 GET（csc 指定的 study）
+  - 2026-12-15：官方範例 OSWeb lexical-decision 與 jsPsych 7 simple RT 各以新 study 匯入後讀取。
+    apiVersion 1.1.0；每次讀屬性只發 2 個 GET；鍵名為 `components`／`batches`／`studyInput`／
+    `componentInput`／`batchInput`；`members` 為 `{id, username}`，輸出只有人數；batch 與
+    `list_jatos_batches` 一致。回應另有 `groupSessionWriteScope`（已補進輸出）與 `descriptionHash`（內部值，不輸出）。
+  - 發現：官方範例的 uuid 可能已屬於伺服器上他人的 study；身分比對看不到它，JATOS 回 403。
+    `import_jatos_study` 的 403 結果現在帶 `hint`，指向 `build_jatos_study(new_identity=True)`。

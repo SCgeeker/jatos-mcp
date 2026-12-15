@@ -19,6 +19,7 @@ UUID = "aaaaaaaa-0000-0000-0000-000000000001"
 STUDY = {
     "id": 42, "uuid": UUID, "title": "Flanker", "description": "pilot", "locked": False,
     "active": True, "groupStudy": False, "linearStudy": True, "allowPreview": False,
+    "groupSessionWriteScope": "ALL", "descriptionHash": "abc",
     "dirName": "flanker", "comments": "c", "studyInput": "{\"n\":3}",
     "endRedirectUrl": "https://example.org/done", "studyEntryMsg": None,
     "members": [{"id": 1, "username": "someone@example.org"}, {"id": 2, "username": "other@example.org"}],
@@ -91,6 +92,7 @@ def test_full_properties_are_returned(server):
     assert r["ok"] is True, r
     st = r["study"]
     assert st["endRedirectUrl"] == "https://example.org/done" and st["linearStudy"] is True
+    assert st["groupSessionWriteScope"] == "ALL"  # seen on cortex (JATOS 3.11), not in the API schema
     assert st["study_input"] == {"raw": "{\"n\":3}", "value": {"n": 3}}
     assert [c["htmlFilePath"] for c in r["components"]] == ["intro.html", "task/index.html"]
     assert r["components"][1]["active"] is False and r["components"][0]["reloadable"] is True

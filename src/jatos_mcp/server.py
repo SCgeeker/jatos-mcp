@@ -2109,9 +2109,17 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
                            files={"study": (jzip_p.name, f, "application/zip")}, timeout=120)
         if r.status_code >= 400:
             # JATOS 真正的原因在 body 裡。失敗時**不得**退回刪除重匯。
-            return {"error": _jatos_http_error(r, "upload failed"), "jzip": result,
+            fail = {"error": _jatos_http_error(r, "upload failed"), "jzip": result,
                     "ok": False, "study_id": None, "study_uuid": study_uuid,
                     "run_url": None, "study_code": None, "jatos_gui_url": None}
+            if r.status_code == 403:
+                # 身分比對只看得到 token 使用者是成員的 study；uuid 若屬於別人的 study，
+                # 只有 JATOS 自己會擋（cortex 實測：官方範例的 uuid 已被他人使用）。
+                fail["hint"] = ("JATOS 以 403 拒絕：常見原因是來源的 study 或 component uuid 已屬於伺服器上"
+                                "您不是成員的 study（check_jatos_study_identity 看不到它）。若這份來源是另一個"
+                                "study（例如官方範例），請以 build_jatos_study(source_dir=..., new_identity=True) "
+                                "換成新身分後再匯入。")
+            return fail
         study_id, study_uuid = _parse_import(r)
 
         # 讀回驗證：保留值本應由 .jas 在匯入時套用；未生效者才以 PATCH 後備。
