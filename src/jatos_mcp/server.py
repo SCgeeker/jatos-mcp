@@ -28,6 +28,7 @@ from pydantic import Field
 mcp = FastMCP("jatos-mcp")
 
 
+@mcp.tool()
 def get_jatos_status(url: str, token: str = "") -> dict:
     """確認 JATOS 連線狀態。
 
