@@ -9,12 +9,15 @@
 
 ## 安裝
 
-需要 Python 3.10 以上與 [uv](https://docs.astral.sh/uv/)。從 PyPI：
+需要 Python 3.10 以上與 [uv](https://docs.astral.sh/uv/)。版本從本 GitHub repo 發佈（不在 PyPI）：
 
 ```bash
-uvx jatos-mcp                          # MCP server（stdio）
-uvx --from jatos-mcp jatos-cli --help  # 命令列（不含部署與刪除）
+uv tool install git+https://github.com/SCgeeker/jatos-mcp   # 安裝 jatos-mcp 與 jatos-cli 兩個指令
+jatos-cli --help                                            # 命令列（不含部署與刪除）
+uv tool upgrade jatos-mcp                                   # 日後更新
 ```
+
+`uv tool dir --bin` 會顯示兩個指令所在的資料夾；從桌面啟動的 MCP 用戶端可能需要完整路徑。
 
 ### 請本機的 AI agent 代為安裝
 
@@ -22,25 +25,32 @@ uvx --from jatos-mcp jatos-cli --help  # 命令列（不含部署與刪除）
 它會安裝套件、把 server 註冊到您的 MCP 用戶端並確認連線，過程中不會經手您的 token。
 
 ```text
-請在這台電腦上安裝 jatos-mcp MCP server（https://github.com/SCgeeker/jatos-mcp），
+請從 https://github.com/SCgeeker/jatos-mcp 在這台電腦上安裝 jatos-mcp MCP server，
 並接到我使用的 MCP 用戶端。依下列步驟進行，每一步都回報結果。
 
 1. 確認已安裝 uv（`uv --version`）。沒有的話，用官方安裝程式安裝
    （https://docs.astral.sh/uv/getting-started/installation/），再開一個新的 shell。
-2. 確認套件能執行：`uvx --from jatos-mcp jatos-cli --help`。
-3. 先問我用哪一個 MCP 用戶端，再以指令 `uvx`、參數 `jatos-mcp` 註冊這個 server：
-   - Claude Code：`claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=<檔案> -- uvx jatos-mcp`
+2. 從 GitHub 安裝套件：
+   `uv tool install git+https://github.com/SCgeeker/jatos-mcp`
+   如果 git 要求帳號密碼或回報找不到 repository，請停下來告訴我：repo 可能還沒公開。
+3. 用 `uv tool dir --bin` 找出指令安裝的資料夾，確認 `<該資料夾>/jatos-cli --help` 能執行。
+   下面的 <指令> 請用 `<該資料夾>/jatos-mcp` 的完整路徑（Windows 是 `jatos-mcp.exe`），
+   因為桌面 app 不一定看得到 shell 的 PATH。
+4. 先問我用哪一個 MCP 用戶端，再註冊這個 server：
+   - Claude Code：`claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=<檔案> -- <指令>`
    - Claude Desktop 或其他用戶端：在設定檔的 "mcpServers" 下加入
-     "jatos": {"command": "uvx", "args": ["jatos-mcp"], "env": {"JATOS_CREDENTIALS_FILE": "<檔案>"}}
-4. <檔案> 請問我 JATOS 憑證檔的路徑。我沒有的話，在 ~/.jatos-mcp/tokens.txt 建一個空的範本，
+     "jatos": {"command": "<指令>", "args": [], "env": {"JATOS_CREDENTIALS_FILE": "<檔案>"}}
+5. <檔案> 請問我 JATOS 憑證檔的路徑。我沒有的話，在 ~/.jatos-mcp/tokens.txt 建一個範本，
    格式如下，token 由我自己填：
        - lab
          url: https://my-jatos-server.example.org
          jap_PASTE_YOUR_TOKEN_HERE
    不要叫我把 token 貼進對話，也不要顯示、複製或記錄任何 token。
-5. 不要設定 JATOS_ALLOW_DEPLOY 或 JATOS_ALLOW_DELETE。這兩道閘由我自己開。
-6. 請我重新啟動 MCP 用戶端。重啟後呼叫工具 get_jatos_status，帶入我的伺服器網址，
+6. 不要設定 JATOS_ALLOW_DEPLOY 或 JATOS_ALLOW_DELETE。這兩道閘由我自己開。
+7. 請我重新啟動 MCP 用戶端。重啟後呼叫工具 get_jatos_status，帶入我的伺服器網址，
    回報 API 版本與看得到的 study 數。
+
+日後更新：`uv tool upgrade jatos-mcp`。
 ```
 
 ### 從原始碼

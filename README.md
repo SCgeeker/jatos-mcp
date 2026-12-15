@@ -12,12 +12,17 @@ Licence: Apache-2.0. Verified against JATOS 3.11.2 and 3.11.3 (REST API 1.1.0).
 
 ## Install
 
-Python 3.10 or later and [uv](https://docs.astral.sh/uv/). From PyPI:
+Python 3.10 or later and [uv](https://docs.astral.sh/uv/). Releases are distributed from this
+GitHub repository (not PyPI):
 
 ```bash
-uvx jatos-mcp                          # MCP server on stdio
-uvx --from jatos-mcp jatos-cli --help  # command line (no deploy, no delete)
+uv tool install git+https://github.com/SCgeeker/jatos-mcp   # installs jatos-mcp and jatos-cli
+jatos-cli --help                                            # command line (no deploy, no delete)
+uv tool upgrade jatos-mcp                                   # later, to update
 ```
+
+`uv tool dir --bin` shows where the two commands are; an MCP client started from the desktop
+may need that full path.
 
 ### Let an AI agent on your computer install it
 
@@ -26,26 +31,34 @@ Claude Desktop with a shell, or similar). It installs the package, registers the
 with your MCP client and checks the connection, without ever seeing your token.
 
 ```text
-Install the jatos-mcp MCP server (https://github.com/SCgeeker/jatos-mcp) on this computer
+Install the jatos-mcp MCP server from https://github.com/SCgeeker/jatos-mcp on this computer
 and connect it to my MCP client. Follow these steps and report the result of each.
 
 1. Check that uv is installed (`uv --version`). If it is not, install it with the official
    installer from https://docs.astral.sh/uv/getting-started/installation/ and open a new shell.
-2. Check that the package runs: `uvx --from jatos-mcp jatos-cli --help`.
-3. Ask me which MCP client I use, then register the server in it with the command `uvx`
-   and the argument `jatos-mcp`:
-   - Claude Code: `claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=<file> -- uvx jatos-mcp`
+2. Install the package from GitHub:
+   `uv tool install git+https://github.com/SCgeeker/jatos-mcp`
+   If git asks for credentials or reports that the repository is not found, stop and tell me:
+   the repository may not be public yet.
+3. Find where the commands were installed with `uv tool dir --bin`, and check that
+   `<that folder>/jatos-cli --help` runs. Use the full path of `<that folder>/jatos-mcp`
+   (`jatos-mcp.exe` on Windows) as <command> below, because desktop apps may not see the
+   shell's PATH.
+4. Ask me which MCP client I use, then register the server in it:
+   - Claude Code: `claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=<file> -- <command>`
    - Claude Desktop or another client: add this under "mcpServers" in its configuration file:
-     "jatos": {"command": "uvx", "args": ["jatos-mcp"], "env": {"JATOS_CREDENTIALS_FILE": "<file>"}}
-4. For <file>, ask me for the path of my JATOS credentials file. If I have none, create an
-   empty one at ~/.jatos-mcp/tokens.txt with this layout and let me fill in the token myself:
+     "jatos": {"command": "<command>", "args": [], "env": {"JATOS_CREDENTIALS_FILE": "<file>"}}
+5. For <file>, ask me for the path of my JATOS credentials file. If I have none, create one
+   at ~/.jatos-mcp/tokens.txt with this layout and let me fill in the token myself:
        - lab
          url: https://my-jatos-server.example.org
          jap_PASTE_YOUR_TOKEN_HERE
    Never ask me to paste a token into the chat, and never print, copy or log a token.
-5. Do not set JATOS_ALLOW_DEPLOY or JATOS_ALLOW_DELETE. Those gates are for me to open.
-6. Tell me to restart the MCP client. After the restart, call the tool get_jatos_status with
+6. Do not set JATOS_ALLOW_DEPLOY or JATOS_ALLOW_DELETE. Those gates are for me to open.
+7. Tell me to restart the MCP client. After the restart, call the tool get_jatos_status with
    my server URL and report the API version and the number of studies it sees.
+
+To update later: `uv tool upgrade jatos-mcp`.
 ```
 
 ### From source
@@ -70,8 +83,7 @@ From a source checkout, use `"command": "uv", "args": ["run", "--directory", "/p
 {
   "mcpServers": {
     "jatos": {
-      "command": "uvx",
-      "args": ["jatos-mcp"],
+      "command": "/full/path/to/jatos-mcp",
       "env": { "JATOS_CREDENTIALS_FILE": "/path/to/jatos_tokens.txt" }
     }
   }

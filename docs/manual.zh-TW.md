@@ -39,11 +39,12 @@ jatos-mcp 讓 AI 用戶端（Claude、其他支援 MCP 的 agent）替研究者�
 
 ## 2. 安裝與啟動
 
-需要 Python 3.10 以上與 [uv](https://docs.astral.sh/uv/)。jatos-mcp 發佈在 PyPI，用 `uvx` 執行即可，不必另外安裝：
+需要 Python 3.10 以上與 [uv](https://docs.astral.sh/uv/)。jatos-mcp 比照 JATOS，從 GitHub repo 發佈，不在 PyPI：
 
 ```bash
-uvx jatos-mcp                          # MCP server（stdio）
-uvx --from jatos-mcp jatos-cli --help  # 命令列
+uv tool install git+https://github.com/SCgeeker/jatos-mcp   # 安裝 jatos-mcp 與 jatos-cli
+uv tool dir --bin                                           # 兩個指令所在的資料夾
+uv tool upgrade jatos-mcp                                   # 日後更新
 ```
 
 要改程式或跑測試時，改從原始碼安裝：
@@ -59,14 +60,13 @@ uv run pytest            # 選用：確認環境正常
 
 ### 2.1 接上 MCP 用戶端
 
-在 MCP 用戶端的設定檔（Claude Code 是專案根目錄的 `.mcp.json`，Claude Desktop 是 `claude_desktop_config.json`）加入：
+`command` 填 `uv tool dir --bin` 資料夾裡 `jatos-mcp` 的完整路徑（Windows 是 `jatos-mcp.exe`）：桌面 app 不一定看得到 shell 的 PATH。在 MCP 用戶端的設定檔（Claude Code 是專案根目錄的 `.mcp.json`，Claude Desktop 是 `claude_desktop_config.json`）加入：
 
 ```json
 {
   "mcpServers": {
     "jatos": {
-      "command": "uvx",
-      "args": ["jatos-mcp"],
+      "command": "/full/path/to/jatos-mcp",
       "env": {
         "JATOS_CREDENTIALS_FILE": "/path/to/jatos_tokens.txt"
       }
@@ -76,7 +76,7 @@ uv run pytest            # 選用：確認環境正常
 ```
 
 從原始碼執行時，把 `command`／`args` 換成 `"uv"`、`["run", "--directory", "/path/to/jatos-mcp", "jatos-mcp"]`。
-Claude Code 也可以用指令註冊：`claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=/path/to/jatos_tokens.txt -- uvx jatos-mcp`。
+Claude Code 也可以用指令註冊：`claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=/path/to/jatos_tokens.txt -- /full/path/to/jatos-mcp`。
 
 `JATOS_ALLOW_DEPLOY` 與 `JATOS_ALLOW_DELETE` 先不要放，需要時再依第 4 節開啟。
 
@@ -94,7 +94,7 @@ jatos-cli status --url http://localhost:9000
 jatos-cli results --url https://jatos.example.org 1234
 ```
 
-`jatos-cli` 指的是 `uvx --from jatos-mcp jatos-cli`，或原始碼目錄裡的 `uv run jatos-cli`。
+`jatos-cli` 是以 `uv tool install` 安裝的指令；在原始碼目錄裡則是 `uv run jatos-cli`。
 
 | 指令 | 對應工具 |
 |---|---|
@@ -108,28 +108,35 @@ jatos-cli results --url https://jatos.example.org 1234
 把下面這段 prompt 貼給能在您電腦上執行指令的 AI agent（Claude Code，或有 shell 的 Claude Desktop 等）。它會安裝套件、把 server 註冊到您的 MCP 用戶端、建立憑證檔範本並確認連線。
 
 ```text
-請在這台電腦上安裝 jatos-mcp MCP server（https://github.com/SCgeeker/jatos-mcp），
+請從 https://github.com/SCgeeker/jatos-mcp 在這台電腦上安裝 jatos-mcp MCP server，
 並接到我使用的 MCP 用戶端。依下列步驟進行，每一步都回報結果。
 
 1. 確認已安裝 uv（`uv --version`）。沒有的話，用官方安裝程式安裝
    （https://docs.astral.sh/uv/getting-started/installation/），再開一個新的 shell。
-2. 確認套件能執行：`uvx --from jatos-mcp jatos-cli --help`。
-3. 先問我用哪一個 MCP 用戶端，再以指令 `uvx`、參數 `jatos-mcp` 註冊這個 server：
-   - Claude Code：`claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=<檔案> -- uvx jatos-mcp`
+2. 從 GitHub 安裝套件：
+   `uv tool install git+https://github.com/SCgeeker/jatos-mcp`
+   如果 git 要求帳號密碼或回報找不到 repository，請停下來告訴我：repo 可能還沒公開。
+3. 用 `uv tool dir --bin` 找出指令安裝的資料夾，確認 `<該資料夾>/jatos-cli --help` 能執行。
+   下面的 <指令> 請用 `<該資料夾>/jatos-mcp` 的完整路徑（Windows 是 `jatos-mcp.exe`），
+   因為桌面 app 不一定看得到 shell 的 PATH。
+4. 先問我用哪一個 MCP 用戶端，再註冊這個 server：
+   - Claude Code：`claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=<檔案> -- <指令>`
    - Claude Desktop 或其他用戶端：在設定檔的 "mcpServers" 下加入
-     "jatos": {"command": "uvx", "args": ["jatos-mcp"], "env": {"JATOS_CREDENTIALS_FILE": "<檔案>"}}
-4. <檔案> 請問我 JATOS 憑證檔的路徑。我沒有的話，在 ~/.jatos-mcp/tokens.txt 建一個空的範本，
+     "jatos": {"command": "<指令>", "args": [], "env": {"JATOS_CREDENTIALS_FILE": "<檔案>"}}
+5. <檔案> 請問我 JATOS 憑證檔的路徑。我沒有的話，在 ~/.jatos-mcp/tokens.txt 建一個範本，
    格式如下，token 由我自己填：
        - lab
          url: https://my-jatos-server.example.org
          jap_PASTE_YOUR_TOKEN_HERE
    不要叫我把 token 貼進對話，也不要顯示、複製或記錄任何 token。
-5. 不要設定 JATOS_ALLOW_DEPLOY 或 JATOS_ALLOW_DELETE。這兩道閘由我自己開。
-6. 請我重新啟動 MCP 用戶端。重啟後呼叫工具 get_jatos_status，帶入我的伺服器網址，
+6. 不要設定 JATOS_ALLOW_DEPLOY 或 JATOS_ALLOW_DELETE。這兩道閘由我自己開。
+7. 請我重新啟動 MCP 用戶端。重啟後呼叫工具 get_jatos_status，帶入我的伺服器網址，
    回報 API 版本與看得到的 study 數。
+
+日後更新：`uv tool upgrade jatos-mcp`。
 ```
 
-這段 prompt 刻意做到三件事：token 由您自己填進憑證檔，不經過對話；agent 不碰部署閘與刪除閘；最後以 `get_jatos_status` 確認裝好了。英文版在 [README](../README.md)。
+這段 prompt 刻意做到三件事：token 由您自己填進憑證檔，不經過對話；agent 不碰部署閘與刪除閘；最後以 `get_jatos_status` 確認裝好了。英文版在 [README](../README.md#let-an-ai-agent-on-your-computer-install-it)。
 
 ## 3. 連線與憑證
 

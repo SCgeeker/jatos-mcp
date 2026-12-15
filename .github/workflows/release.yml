@@ -1,15 +1,20 @@
 name: release
 
-# Publishing is irreversible: a version uploaded to PyPI can never be uploaded again.
-# - Run manually ("Run workflow") to publish to TestPyPI only.
-# - Push a tag vX.Y.Z to publish to PyPI and then to the MCP Registry.
-# Both PyPI jobs use Trusted Publishing (no token is stored). The "pypi" environment can
-# require a reviewer in the repository settings, so a person approves each real release.
+# Releases follow JATOS: a tag vX.Y.Z builds the package and attaches it to a GitHub Release.
+# PyPI and the MCP Registry are paused (owner's ruling, 2026-12-15) and run only when a person
+# starts this workflow by hand and chooses them. Uploading to PyPI is irreversible: a version can
+# never be uploaded again. Both PyPI jobs use Trusted Publishing (no token is stored).
 
 on:
-  workflow_dispatch:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Where to publish the build (none = build only)"
+        type: choice
+        options: [none, testpypi, pypi]
+        default: none
 
 permissions:
   contents: read
@@ -38,8 +43,24 @@ jobs:
           name: dist
           path: dist/
 
+  github-release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - name: Create the GitHub Release with the wheel and sdist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
   testpypi:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == 'testpypi'
     needs: build
     runs-on: ubuntu-latest
     environment: testpypi
@@ -55,7 +76,7 @@ jobs:
           repository-url: https://test.pypi.org/legacy/
 
   pypi:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == 'pypi'
     needs: build
     runs-on: ubuntu-latest
     environment: pypi
