@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Script-type agnostic MCP/CLI toolset for JATOS: package, check, deploy studies and retrieve results"
 readme = "README.md"
 license = "Apache-2.0"
-requires-python = ">=3.13"
+requires-python = ">=3.10"
 dependencies = [
     # Keep this file ASCII-only (inherited rule from opensesame-mcp: some tools read
     # pyproject.toml with the platform default encoding).
@@ -14,6 +14,22 @@ dependencies = [
     # mcp 2.x renamed FastMCP to MCPServer; the ported code targets the 1.x API.
     "mcp[cli]>=1.27.0,<2",
 ]
+
+[project.scripts]
+# Both also run as scripts (python src/jatos_mcp/server.py), which existing .mcp.json files use.
+jatos-mcp = "jatos_mcp.server:main"
+jatos-cli = "jatos_mcp.cli:main"
+
+[project.urls]
+Repository = "https://github.com/SCgeeker/jatos-mcp"
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# jatos_mcp has no __init__.py on purpose (script launch, see tests/test_script_launch.py).
+packages = ["src/jatos_mcp"]
 
 [dependency-groups]
 dev = ["pytest>=8.0"]

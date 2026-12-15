@@ -39,7 +39,7 @@ jatos-mcp 讓 AI 用戶端（Claude、其他支援 MCP 的 agent）替研究者�
 
 ## 2. 安裝與啟動
 
-需要 Python 3.13 與 [uv](https://docs.astral.sh/uv/)。
+需要 Python 3.10 以上與 [uv](https://docs.astral.sh/uv/)。
 
 ```bash
 git clone https://github.com/SCgeeker/jatos-mcp.git
