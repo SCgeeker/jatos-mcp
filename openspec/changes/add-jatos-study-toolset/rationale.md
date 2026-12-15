@@ -68,6 +68,9 @@ rules move with the pinned JATOS version.
 
 ## Wiring that a static scan cannot settle is a warning
 
+JATOS serves every component at `/publix/<study result>/<component uuid>/start`, whatever folder its file is
+in, so `../jatos.js` from a page in a subfolder answers 404 (seen on JATOS 3.11.3, 2026-12-15, task 8b.11).
+
 Wiring findings are warnings because authoring frameworks wrap the `jatos.*` calls inside their own
 libraries, where a textual scan does not find them. A warning is not a runtime verdict: whether a study
 actually delivers data is established by running it, which is outside this toolset.

@@ -244,7 +244,13 @@ one directory; more than one top-level directory; a symbolic link in the assets.
 Warnings SHALL cover `jatos.js` wiring that a static scan cannot settle: a component's HTML does not load
 `jatos.js` by a script element and no asset loads it at run time; no asset calls a function that submits result
 data or uploads a result file; no asset calls a function that ends the study or starts another component; an
-asset is loaded by absolute path or plain `http://`.
+asset is loaded by absolute path or plain `http://`; the JATOS library is loaded by a path that goes up a
+level (`../jatos.js`).
+
+#### Scenario: A parent path to the library is a warning
+
+- WHEN a component's HTML loads `../jatos.js`
+- THEN `warnings` SHALL name that file and say to write `jatos.js`
 
 #### Scenario: Missing wiring is a warning
 

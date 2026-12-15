@@ -135,7 +135,7 @@
         (C) `overwrite_study_id=1` 就地更新：id、uuid、component 與連結不變，assets 與 studyInput 更新，第二次作答記到新的
         build_id。
         發現：assets 子資料夾裡的頁面寫 `../jatos.js` 會 404（component 一律由 `/publix/<srid>/<cuuid>/start` 提供），
-        `check_jatos_study` 不會警告；已寫入 README，是否加警告待決定。
+        `check_jatos_study` 原本不會警告；csc 同意後已加上警告 `JATOS_JS_PARENT_PATH`（2026-12-15）。
 
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
 - [x] 9.1 官方範例：`check` 零錯誤 → `build` → `import`（全新）。由 9.5 的 42 個範例涵蓋（本機 JATOS 3.11.2）；

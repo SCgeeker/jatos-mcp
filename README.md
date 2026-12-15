@@ -57,7 +57,7 @@ fork 內的 `jatos-api.yaml` 與 `modules/gui/conf/gui.routes` 是本工具集�
   在這類伺服器上載不到函式庫（實測回 404），`import_jatos_study` 會在發出任何請求之前拒絕，請改用相對路徑
   `jatos.js`。匯入、作答、取回結果與就地更新已在帶 `/lab/` 前綴的 JATOS 3.11.3 上實測。
 - **放在 assets 子資料夾裡的 component 頁面仍要寫 `jatos.js`**，不要寫 `../jatos.js`：JATOS 把每個 component 都放在
-  `/publix/<study result>/<component uuid>/start` 提供，往上一層會回 404。`check_jatos_study` 目前不會對這種寫法提出警告。
+  `/publix/<study result>/<component uuid>/start` 提供，往上一層會回 404。`check_jatos_study` 會對這種寫法提出警告（`JATOS_JS_PARENT_PATH`）。
 - 已驗證的 JATOS 版本是 3.11.2（完整驗收）與 3.11.3（前綴測試），REST API 皆為 1.1.0。
 
 ## 文件

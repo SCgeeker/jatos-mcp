@@ -296,3 +296,19 @@ def test_ok_iff_no_errors(tmp_path):
     for r in (check_jatos_study(str(make_source(tmp_path / "a"))),
               check_jatos_study(str(make_source(tmp_path / "b", data={"uuid": ""})))):
         assert r["ok"] is (not r["errors"])
+
+
+def test_parent_path_to_jatos_js_is_warned(tmp_path):
+    """A page in an assets subfolder must still load "jatos.js": JATOS serves every component at
+    /publix/<study result>/<component uuid>/start, so "../jatos.js" is a 404 (JATOS 3.11.3, task 8b.11)."""
+    html = WIRED_HTML.replace('src="jatos.js"', 'src="../jatos.js"')
+    r = check_jatos_study(str(make_source(tmp_path / "s", files={"index.html": html})))
+    ws = [w for w in r["warnings"] if w["code"] == "JATOS_JS_PARENT_PATH"]
+    assert r["ok"] and len(ws) == 1 and ws[0]["url"] == "../jatos.js" and ws[0]["path"].endswith("index.html")
+
+
+def test_a_study_file_named_jatos_js_in_a_parent_folder_is_not_warned(tmp_path):
+    """Only the bare library name is meant: OSWeb ships its own js/jatos.js."""
+    html = WIRED_HTML.replace("</head>", '<script src="../js/jatos.js"></script></head>')
+    r = check_jatos_study(str(make_source(tmp_path / "s", files={"index.html": html})))
+    assert "JATOS_JS_PARENT_PATH" not in [w["code"] for w in r["warnings"]]

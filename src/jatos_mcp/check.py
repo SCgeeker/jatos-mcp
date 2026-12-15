@@ -57,6 +57,11 @@ _END_FNS = r"endStudy\w*|abortStudy\w*|startNextComponent|startLastComponent|sta
 #: including JATOS's own absolute /assets/javascripts/jatos.js that OSWeb exports use.
 JATOS_JS_RE = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']?[^"'\s>]*jatos\.js\b""", re.I)
 #: jatos.js loaded at run time: a string literal naming it, e.g. PsychoJS's
+#: ``../jatos.js`` from a page in an assets subfolder: the component URL has no such parent, so the
+#: library is not found (verified on JATOS 3.11.3, 2026-12-15). Only the bare library name is meant;
+#: ``../js/jatos.js`` may be a study's own file.
+JATOS_JS_PARENT_RE = re.compile(r"""^(?:\./)?(?:\.\./)+jatos(?:\.min)?\.js$""")
+
 #: ``jQuery.getScript("jatos.js")`` or a script element built in code.
 JATOS_JS_RUNTIME_RE = re.compile(r"""["'`][^"'`\s]*jatos\.js["'`]""")
 #: ``x = jatos`` / ``x = window.jatos``: an alias later used as ``x.submitResultData(...)``
@@ -301,6 +306,11 @@ def _scan_assets(src: StudySource) -> dict:
             for m in RESOURCE_ATTR_RE.finditer(text):
                 value = m.group(3).strip()
                 if value.endswith("jatos.js"):
+                    if JATOS_JS_PARENT_RE.match(value):
+                        src.warn("JATOS_JS_PARENT_PATH", f"'{rel}' loads the JATOS library as '{value}'. "
+                                 "JATOS serves every component at /publix/<study result>/<component uuid>/"
+                                 "start, whatever folder its file is in, so a path that goes up a level "
+                                 "is not found (404). Write \"jatos.js\" instead.", path=rel, url=value)
                     continue  # JATOS serves jatos.js on every server
                 if value.startswith("http://"):
                     src.warn("PLAIN_HTTP", f"'{rel}' loads '{value}' over plain http://; browsers block it "
