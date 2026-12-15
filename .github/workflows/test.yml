@@ -29,4 +29,4 @@ jobs:
           if [ -d smoke/Scripts ]; then bin=smoke/Scripts; else bin=smoke/bin; fi
           uv pip install --python smoke dist/*.whl
           "$bin/jatos-cli" --help
-          "$bin/python" -c "from jatos_mcp.server import main, mcp; import asyncio; n = len(asyncio.run(mcp.list_tools())); print(n, 'tools'); assert n == 15"
+          "$bin/python" -c "from jatos_mcp.server import main, mcp; import asyncio; n = len(asyncio.run(mcp.list_tools())); print(n, 'tools'); assert n == 16"

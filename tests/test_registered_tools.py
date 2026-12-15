@@ -14,6 +14,7 @@ EXPECTED = {
     "list_jatos_results", "export_jatos_results", "export_jatos_result_files", "export_jatos_study",
     "check_jatos_study", "check_jatos_study_input", "check_jatos_study_identity", "build_jatos_study",
     "import_jatos_study", "delete_jatos_study", "delete_jatos_component",
+    "get_jatos_study_properties",
 }
 VERBS = {"open", "list", "get", "set", "save", "build", "run", "check", "import", "export", "delete"}
 
