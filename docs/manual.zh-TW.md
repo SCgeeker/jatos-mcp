@@ -344,6 +344,7 @@ id 與 uuid 都要給，而且必須指向伺服器上的同一個對象。結�
 | 代碼 | 意思 | 何時可以接受 |
 |---|---|---|
 | `NO_JATOS_JS` | component HTML 沒有載入 `jatos.js` | 由框架在執行期注入時 |
+| `JATOS_JS_PARENT_PATH` | 以 `../jatos.js` 這類往上一層的路徑載入函式庫 | 不可接受：JATOS 把每個 component 放在 `/publix/<study result>/<component uuid>/start`，往上一層會 404，改寫 `jatos.js` |
 | `NO_SUBMIT_CALL`、`NO_END_CALL` | 找不到送資料或結束 study 的呼叫 | 框架把 `jatos.*` 包起來時（lab.js、OSWeb、PsychoJS） |
 | `BUILD_ID_NOT_READ` | 腳本沒讀 `jatos_mcp_build_id` | 確定不會在收案中更新時 |
 | `ABSOLUTE_PATH`、`PLAIN_HTTP` | 以絕對路徑或 `http://` 載入資源 | 很少；換伺服器或在 HTTPS 下會壞 |
