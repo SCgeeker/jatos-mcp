@@ -62,6 +62,7 @@ fork 內的 `jatos-api.yaml` 與 `modules/gui/conf/gui.routes` 是本工具集�
 
 ## 文件
 
+- [`docs/manual.zh-TW.md`](docs/manual.zh-TW.md) — 使用手冊：安裝、憑證、部署與刪除閘、常見工作流程、工具參考、疑難排解
 - [`openspec/project.md`](openspec/project.md) — 專案脈絡、版本目標、與其他工具集的分工
 - [`openspec/changes/add-jatos-study-toolset/proposal.md`](openspec/changes/add-jatos-study-toolset/proposal.md) — 為什麼、改什麼、待裁定事項
 - [`openspec/changes/add-jatos-study-toolset/design.md`](openspec/changes/add-jatos-study-toolset/design.md) — 設計決定與理由
