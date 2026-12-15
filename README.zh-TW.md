@@ -99,7 +99,7 @@ uv run jatos-cli --help          # 命令列（不含部署與刪除）
 ## 它不做什麼
 
 - **不產生腳本、不測試腳本的任務邏輯。** 各種腳本（OpenSesame/OSWeb、jsPsych、SurveyJS、遊戲…）的
-  生成與測試由**各自的工具集**負責，例如 [`opensesame-osweb-mcp`](https://github.com/SCgeeker/opensesame-osweb-mcp)。
+  生成與測試由**各自的工具集**負責，例如 OpenSesame 的 `opensesame-osweb-mcp`。
   那些工具集的產出是一個 study 來源目錄，交給本工具集部署。
 - **不提供 batch／session 寫入工具**（沿用 `opensesame-osweb-mcp` 的政策；是選擇不做，不是做不到）。
 - **不修改 JATOS 本體。**

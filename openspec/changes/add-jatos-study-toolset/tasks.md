@@ -12,7 +12,7 @@
 - [x] 0.4 CLI 第一版**不提供**部署指令（使用者同意，2026-12-14；design D6）
 - [x] 0.5 確認 design D1（以 `.jas` 為交接介面）、D3（接線檢查為警告）、D5（`build_id` 放 `studyInput`）：
       三項維持原方向並各補一項修正（收編、偵測規則、study input 歸來源），使用者 2026-12-14 同意合併 PR #1／#2
-      與第 4 步時採納，並經本機 JATOS 驗證；評估見 https://claude.ai/artifact/3udthx5j6gge7s2W37NLpz
+      與第 4 步時採納，並經本機 JATOS 驗證（評估結論見 design D1、D3、D5）
 
 ## 1. Spec（先於程式碼）
 - [x] 1.1 `jatos-study` ADDED：study 來源目錄的定義、身分、打包、檢查、分工界線（本 change 的 delta）
