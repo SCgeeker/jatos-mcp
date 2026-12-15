@@ -1,11 +1,12 @@
 # jatos-mcp — JATOS 的 AI client 工具集（MCP／CLI）
 
 > **狀態：打包、檢查、部署、取回資料四項都已實作，測試全數通過。**
-> 泛化後的部署工具尚未在真實 JATOS 上驗收（tasks 9.5）。進度見
-> [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)。
-> 授權：Apache-2.0（見本目錄 `LICENSE`）。
+> 已在本機 JATOS 3.11.2 與 3.11.3 上驗收（見
+> [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)）。
+> 授權：Apache-2.0（見 `LICENSE`）。
 
 ```bash
+git clone https://github.com/SCgeeker/jatos-mcp.git
 cd jatos-mcp
 uv sync
 uv run pytest
@@ -28,9 +29,10 @@ uv run python src/jatos_mcp/cli.py --help        # 命令列（不含部署）
 來源的 uuid 若與伺服器上**另一個** study 撞號（複製來的來源、拿範例當起點），匯入會在上傳前被拒絕；
 以 `build_jatos_study(new_identity=True)` 給來源新的身分。刪除只限沒有結果的對象，有一筆結果就拒絕（design D12、D13）。
 
-本目錄存放在 JATOS 原始碼 fork 的 `claude/project-thread-p6nmbp` 分支上，
-與 JATOS 本體（Scala／Java，sbt 建置）**互不相依**：不進 `build.sbt`、不改 `app/`、`modules/`、`conf/`。
-fork 內的 `jatos-api.yaml` 與 `modules/gui/conf/gui.routes` 是本工具集查證端點的權威依據。
+本工具集是獨立的 Python 套件，與 JATOS 本體互不相依、不修改 JATOS。查證端點的權威依據是 JATOS 對應版本的
+[`jatos-api.yaml`](https://github.com/JATOS/JATOS/blob/v3.11.3/jatos-api.yaml) 與
+[`modules/gui/conf/gui.routes`](https://github.com/JATOS/JATOS/blob/v3.11.3/modules/gui/conf/gui.routes)（後者才有參數名、可選性與預設值）。
+本工具集最初在 JATOS 原始碼的 fork 中開發，開發紀錄見 `openspec/changes/add-jatos-study-toolset/`。
 
 ## 它做什麼
 
