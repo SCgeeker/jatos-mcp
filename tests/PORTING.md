@@ -29,7 +29,7 @@ generalises deployment (tasks section 6); they are listed here so none is lost s
   Expected counts, result ids, workers and states are derived from the archive itself, so the same
   tests run on real archives: set `JATOS_MCP_RESULTS_ZIP` to one or more results zips (separated by
   `os.pathsep`, `;` on Windows) kept outside the repository. Never commit real participant data:
-  this fork is public.
+  this repository may be made public.
 
 ## Deferred tests: how they were covered
 

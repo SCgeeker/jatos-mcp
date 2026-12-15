@@ -22,8 +22,8 @@ This module only *reads* a source directory and reports what it finds.  It does 
 script types, does not touch the network and never writes.  ``check.py`` turns the findings
 into errors/warnings and ``build.py`` packages a source that has no errors.
 
-The rules mirrored here come from the JATOS 3.11.3 importer in this fork, so that an error
-reported by us is an error JATOS would raise too (file:line as of the fork's ``main``):
+The rules mirrored here come from the JATOS 3.11.3 importer (``JATOS/JATOS`` at tag ``v3.11.3``),
+so that an error reported by us is an error JATOS would raise too (paths as of that tag):
 
 - ``modules/gui/app/services/gui/ImportExportService.java`` ``deserializeStudy``:
   exactly one top-level file whose name ends in ``jas``; ``moveStudyAssetsDir``: more than

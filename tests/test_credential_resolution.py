@@ -37,8 +37,8 @@ CRED_FILE = f"""JATOS API token 不可存放於 repo。
 {FAKE_TOKEN}
 20260822 created, 30 days expired
 
-- mindprobe
-  url: https://jatos.mindprobe.eu/
+- remote
+  url: https://jatos.example.org/
 {OTHER_TOKEN}
 token will be expired 30 days after 2026/08/23
 """
@@ -92,7 +92,7 @@ def test_parser_reads_the_existing_block_format(tmp_path):
 
     entries = srv._parse_credentials_file(str(p))
 
-    assert set(entries) == {"local", "mindprobe"}, entries
+    assert set(entries) == {"local", "remote"}, entries
     assert entries["local"]["token"] == FAKE_TOKEN
     assert entries["local"]["url"].rstrip("/") == BASE
 
@@ -156,7 +156,7 @@ def test_source_lacks_this_server_lists_names_not_secrets(monkeypatch, cred_file
     res = srv.list_jatos_studies("https://nowhere.example.org", "")
     msg = json.dumps(res, ensure_ascii=False)
 
-    assert "local" in msg and "mindprobe" in msg, msg
+    assert "local" in msg and "remote" in msg, msg
     assert FAKE_TOKEN not in msg and OTHER_TOKEN not in msg, "訊息洩漏了 token"
     assert "jap_" not in msg, "訊息含 token 前綴"
     # 與「未設定來源」必須不同
