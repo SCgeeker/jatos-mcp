@@ -101,8 +101,12 @@
       `check_jatos_study_identity` 對 Dot Density 與 study 232：原樣 → `update_title_differs`（建議換新身分）；
       只換 study uuid → component 與 batch 撞號；換 study 與 component → batch 撞號；`new_identity=True` → 無撞號。
       `import_jatos_study` 對兩種撞號來源都在 pre-flight 拒絕，零寫入，232 不變。
-- [ ] 8b.10 `new_identity=True` 之後的實際匯入尚未在真實 JATOS 上跑過；路徑前綴檢查只有模擬伺服器測試
-      （本機伺服器沒有前綴）
+- [x] 8b.10 `new_identity=True` 之後的實際匯入（本機 JATOS 3.11.2，2026-12-15，c356d71 之後）：Dot Density 範例換新
+      study／component／batch uuid，與 232、256 皆不撞號，dirName 不變；`check_jatos_study_identity` → `new_same_title`、
+      零撞號；未確認的匯入被同名閘拒絕（指出 256）、零寫入；`confirm_new_study=True` → 新 study 258，單一
+      `POST /study`，`online_dir_name` 為 `dot-density-metacognition_3`（JATOS 自動改名；`_2` 是先前 500 留下的孤兒）。
+      以 `overwrite_study_id=258` 就地更新：uuid 與 component 不變、無新增或停用，目錄名稱維持 `_3`。232 與 256 前後相同。
+- [ ] 8b.11 路徑前綴檢查只有模擬伺服器測試（手邊沒有帶前綴的 JATOS）
 
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
 - [ ] 9.1 四個官方範例：`check` 零錯誤 → `build` → `import`（全新）→ 受試連結可開啟
