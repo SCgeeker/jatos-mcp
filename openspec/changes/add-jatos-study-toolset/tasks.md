@@ -36,7 +36,7 @@
 - [x] 3.4 `get_jatos_study_url`、`list_jatos_batches`（study code；batch 唯讀）
 - [x] 3.5 `list_jatos_results`、`export_jatos_results`
 - [x] 3.6 `mcp-interface` 中與類型無關的要求逐條搬入本目錄的 `specs/`，每條標明來源
-  （2026-12-15：`specs/mcp-interface/spec.md` 共 19 條，來源與差異逐條列在 design.md 的對照表（共 20 條，loopback 一條自憑證失敗條拆出）：
+  （2026-12-15：`specs/mcp-interface/spec.md` 共 20 條，來源與差異逐條列在 design.md 的對照表：
   動詞多了 `delete`、成功回應是扁平物件、匯入與刪除工具也可解析憑證、讀取類工具預設不取 study code。
   未搬入：OpenSesame 編寫相關各條（planning form、mapping、build_experiment_from_form、`.osexp` 儲存、
   inline template、stage guide）；已由 `jatos-study` 表述的部署行為不重複。內容只有規則，沒有主機名稱與資料。）
@@ -121,7 +121,14 @@
       零撞號；未確認的匯入被同名閘拒絕（指出 256）、零寫入；`confirm_new_study=True` → 新 study 258，單一
       `POST /study`，`online_dir_name` 為 `dot-density-metacognition_3`（JATOS 自動改名；`_2` 是先前 500 留下的孤兒）。
       以 `overwrite_study_id=258` 就地更新：uuid 與 component 不變、無新增或停用，目錄名稱維持 `_3`。232 與 256 前後相同。
-- [ ] 8b.11 路徑前綴檢查只有模擬伺服器測試（手邊沒有帶前綴的 JATOS）
+- [ ] 8b.11 路徑前綴檢查在真實 JATOS 上的驗證
+  - [x] 前提與唯讀工具（2026-12-15，雲端容器內自架的拋棄式 JATOS 3.11.2，`jatos.urlBasePath = "/lab/"`，
+        用完即停、不含任何資料）：`/assets/javascripts/jatos.js` 回 404，`/lab/assets/javascripts/jatos.js` 回 200，
+        所以絕對路徑在帶前綴的伺服器上確實載不到函式庫。以 `http://127.0.0.1:9100/lab` 為 url，
+        `get_jatos_status`、`list_jatos_studies`、`check_jatos_study_identity` 都正常（請求走 `/lab/jatos/api/v1/...`）。
+  - [ ] `import_jatos_study` 在部署閘開啟下對帶前綴伺服器的拒絕，以及相對路徑 study 在前綴下匯入後可作答。
+        部署閘只能由人開，容器內閘門關閉時匯入在第一道閘就被拒絕（已確認），走不到前綴檢查；這一步需要在
+        人開了閘的機器上做。拒絕發生在任何網路請求之前，邏輯本身已由模擬伺服器測試涵蓋。
 
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
 - [x] 9.1 官方範例：`check` 零錯誤 → `build` → `import`（全新）。由 9.5 的 42 個範例涵蓋（本機 JATOS 3.11.2）；

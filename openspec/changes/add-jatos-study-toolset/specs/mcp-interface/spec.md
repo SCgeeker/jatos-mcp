@@ -17,8 +17,9 @@ prompt by its own name.
 ### Requirement: A successful call returns one structured object
 
 A successful tool call SHALL return a single JSON object carrying `ok: true` and its structured result as
-top-level keys. A tool whose outcome can be said in one line SHALL say it in `summary`. The MCP SDK wraps this
-object as the call's text content; a handler SHALL NOT build a second envelope around it.
+top-level keys. A tool whose outcome can be said in one line SHALL say it in `summary`. A handler SHALL NOT
+build a second envelope around the object. `list_jatos_studies` is the one exception: it SHALL return the list
+of studies itself, and a failure as a single entry holding `error`.
 
 #### Scenario: A success is one object with ok
 
@@ -38,9 +39,10 @@ says what failed, which parameter was involved, and what was expected.
 
 ### Requirement: Every tool that talks to JATOS returns the JATOS fields
 
-A tool that contacts a JATOS server SHALL include `ok`, `study_id`, `study_uuid`, `run_url` and
+A tool that acts on one study of a JATOS server SHALL include `ok`, `study_id`, `study_uuid`, `run_url` and
 `jatos_gui_url` in its response. When the study cannot be resolved the five keys SHALL still be present, with
-null values beside `ok: false`.
+null values beside `ok: false`. `get_jatos_status` and `list_jatos_studies` name no single study and are not
+covered.
 
 #### Scenario: A refusal still carries the five keys
 
