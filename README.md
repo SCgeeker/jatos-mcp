@@ -172,9 +172,13 @@ restart the MCP client; reconnecting only the server is not enough.
 
 ## Documentation
 
-- [`docs/manual.zh-TW.md`](docs/manual.zh-TW.md) — user manual (Traditional Chinese): install, credentials, deploy and delete gates, common workflows, tool reference, troubleshooting
-- [`openspec/project.md`](openspec/project.md) — project context, version targets, division of work with other toolsets
-- [`openspec/changes/add-jatos-study-toolset/proposal.md`](openspec/changes/add-jatos-study-toolset/proposal.md) — why, what changes, open questions
-- [`openspec/changes/add-jatos-study-toolset/design.md`](openspec/changes/add-jatos-study-toolset/design.md) — design decisions and reasons
-- [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md) — task list
-- [`openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md) — specification delta
+Every document has an English and a Chinese version; the Chinese ones are linked from
+[README.zh-TW.md](README.zh-TW.md). The specification originals in the openspec directory are
+authoritative (in Chinese, except the specification delta, which is in English); translations are in `docs/`.
+
+- [`docs/manual.en.md`](docs/manual.en.md) — user manual: install, credentials, deploy and delete gates, common workflows, tool reference, troubleshooting
+- [`docs/en/project.md`](docs/en/project.md) — project context, version targets, division of work with other toolsets
+- [`docs/en/proposal.md`](docs/en/proposal.md) — why, what changes, open questions
+- [`docs/en/design.md`](docs/en/design.md) — design decisions and reasons
+- [`docs/en/tasks.md`](docs/en/tasks.md) — task list
+- [`openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md) — specification delta (`jatos-study`)

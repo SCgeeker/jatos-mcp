@@ -1,5 +1,7 @@
 # jatos-mcp 使用手冊
 
+[English](manual.en.md)
+
 jatos-mcp 讓 AI 用戶端（Claude、其他支援 MCP 的 agent）替研究者把 study 打包、檢查、部署到 JATOS，並把資料取回來。
 它適用任何能在 JATOS 上執行的 study：OSWeb、lab.js、jsPsych、PsychoPy、SurveyJS、遊戲或手寫的 HTML。
 

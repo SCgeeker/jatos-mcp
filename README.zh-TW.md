@@ -152,9 +152,11 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
 
 ## 文件
 
+各文件都有中英兩版；英文版從 [README.md](README.md) 連結。openspec 目錄裡的規格原文以中文（規範 delta 為英文）為準，譯本放在 `docs/`。
+
 - [`docs/manual.zh-TW.md`](docs/manual.zh-TW.md) — 使用手冊：安裝、憑證、部署與刪除閘、常見工作流程、工具參考、疑難排解
 - [`openspec/project.md`](openspec/project.md) — 專案脈絡、版本目標、與其他工具集的分工
 - [`openspec/changes/add-jatos-study-toolset/proposal.md`](openspec/changes/add-jatos-study-toolset/proposal.md) — 為什麼、改什麼、待裁定事項
 - [`openspec/changes/add-jatos-study-toolset/design.md`](openspec/changes/add-jatos-study-toolset/design.md) — 設計決定與理由
 - [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md) — 任務清單
-- [`openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md) — 規範 delta
+- [`docs/zh-TW/spec-jatos-study.md`](docs/zh-TW/spec-jatos-study.md) — 規範 delta（`jatos-study`）中文譯本；原文為 [`spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md)
