@@ -2,6 +2,9 @@
 
 [English](README.md)
 
+jatos-mcp 讓 AI 用戶端（Claude 或其他 MCP 用戶端）把 study 打包、檢查、部署到 [JATOS](https://www.jatos.org/) 伺服器，
+並取回結果。凡是 JATOS 能執行的 study 都適用：OSWeb、lab.js、jsPsych、PsychoPy、SurveyJS、遊戲或手寫 HTML。
+
 > **狀態：打包、檢查、部署、取回資料四項都已實作，測試全數通過。**
 > 已在本機 JATOS 3.11.2 與 3.11.3 上驗收（見
 > [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)）。
@@ -58,9 +61,26 @@ uv tool upgrade jatos-mcp                                   # 日後更新
 git clone https://github.com/SCgeeker/jatos-mcp.git
 cd jatos-mcp
 uv sync
-uv run pytest
-uv run jatos-mcp                 # MCP server（stdio）
-uv run jatos-cli --help          # 命令列（不含部署與刪除）
+uv run pytest                      # 可略過
+uv run jatos-mcp                   # MCP server（stdio）
+uv run jatos-cli --help            # 命令列（不含部署與刪除）
+```
+
+`python src/jatos_mcp/server.py` 與 `python src/jatos_mcp/cli.py` 也能執行，供以腳本方式啟動 server 的既有設定使用。
+
+### MCP 用戶端設定
+
+從原始碼執行時，改用 `"command": "uv", "args": ["run", "--directory", "/path/to/jatos-mcp", "jatos-mcp"]`。
+
+```json
+{
+  "mcpServers": {
+    "jatos": {
+      "command": "/full/path/to/jatos-mcp",
+      "env": { "JATOS_CREDENTIALS_FILE": "/path/to/jatos_tokens.txt" }
+    }
+  }
+}
 ```
 
 ## 工具
@@ -99,18 +119,35 @@ uv run jatos-cli --help          # 命令列（不含部署與刪除）
 ## 它不做什麼
 
 - **不產生腳本、不測試腳本的任務邏輯。** 各種腳本（OpenSesame/OSWeb、jsPsych、SurveyJS、遊戲…）的
-  生成與測試由**各自的工具集**負責，例如 OpenSesame 的 `opensesame-osweb-mcp`。
+  生成與測試由**各自的工具集**負責，例如 OpenSesame 的 `opensesame-osweb-mcp`（開發中，目前用於個人研究）。
   那些工具集的產出是一個 study 來源目錄，交給本工具集部署。
 - **不提供 batch／session 寫入工具**（沿用 `opensesame-osweb-mcp` 的政策；是選擇不做，不是做不到）。
 - **不修改 JATOS 本體。**
 
+## 設定
+
+| 環境變數 | 意義 |
+|---|---|
+| `JATOS_CREDENTIALS_FILE` | 伺服器區塊檔（`- 名稱`、`url: …`、一行 `jap_…` token）；token 依網址比對，不會進入對話 |
+| `JATOS_TOKEN` | 備用 token |
+| `JATOS_ALLOW_DEPLOY` | 設為 `1` 或 `true` 才能使用 `import_jatos_study`；由人設定，agent 不得設定 |
+| `JATOS_ALLOW_DELETE` | 設為 `1` 或 `true` 才能使用刪除工具；與部署閘各自獨立 |
+| `JATOS_MCP_AUDIT_LOG` | 稽核紀錄路徑（JSON Lines），預設 `~/.jatos-mcp/audit.jsonl`；不寫入 token |
+| `JATOS_URL` | `jatos://studies` resource 使用的伺服器，搭配 `JATOS_TOKEN` |
+
+環境變數在 MCP server 啟動時讀取。改了使用者層級的環境變數之後，要重新啟動 MCP 用戶端，只重連 server 無效。
+
 ## 已知限制
+
+- **就地更新前已開始作答的受試者會繼續跑舊版**，資料寫進同一個 component。請在每筆結果記錄
+  `jatos.studyInput.jatos_mcp_build_id` 以區分版本。
 
 - **帶網址路徑前綴的 JATOS（`jatos.urlBasePath`）**：以絕對路徑 `/assets/javascripts/jatos.js` 載入函式庫的 study
   在這類伺服器上載不到函式庫（實測回 404），`import_jatos_study` 會在發出任何請求之前拒絕，請改用相對路徑
   `jatos.js`。匯入、作答、取回結果與就地更新已在帶 `/lab/` 前綴的 JATOS 3.11.3 上實測。
 - **放在 assets 子資料夾裡的 component 頁面仍要寫 `jatos.js`**，不要寫 `../jatos.js`：JATOS 把每個 component 都放在
   `/publix/<study result>/<component uuid>/start` 提供，往上一層會回 404。`check_jatos_study` 會對這種寫法提出警告（`JATOS_JS_PARENT_PATH`）。
+- 身分檢查只看得到 token 使用者是成員的 study。
 - 已驗證的 JATOS 版本是 3.11.2（完整驗收）與 3.11.3（前綴測試），REST API 皆為 1.1.0。
 
 ## 文件
