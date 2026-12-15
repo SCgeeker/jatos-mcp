@@ -97,8 +97,12 @@
       5 個不該刪的情形（有結果、鎖定、id 與 uuid 不符）全部拒絕且零寫入；只刪掉 component 302、303 與
       study 229；結果 65／66 前後不變；稽核紀錄正確、token 遮蔽。
       繞過工具的直接匯入另確認：component uuid 撞號 → 403、不留殘餘；batch uuid 撞號 → 500 並留下孤兒資產目錄。
-- [ ] 8b.9 尚未收到實測回報的部分：經由工具的撞號拒絕（Dot Density／Binocular Rivalry）、`new_identity` 後匯入、
-      四個 `/` 路徑範例的收編、路徑前綴檢查（本機伺服器沒有前綴，只能以模擬伺服器測）
+- [x] 8b.9 本機 JATOS 3.11.2 實測身分檢查與收編（2026-12-15，174b489）：四個 `/` 路徑範例收編零錯誤、uuid 保留。
+      `check_jatos_study_identity` 對 Dot Density 與 study 232：原樣 → `update_title_differs`（建議換新身分）；
+      只換 study uuid → component 與 batch 撞號；換 study 與 component → batch 撞號；`new_identity=True` → 無撞號。
+      `import_jatos_study` 對兩種撞號來源都在 pre-flight 拒絕，零寫入，232 不變。
+- [ ] 8b.10 `new_identity=True` 之後的實際匯入尚未在真實 JATOS 上跑過；路徑前綴檢查只有模擬伺服器測試
+      （本機伺服器沒有前綴）
 
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
 - [ ] 9.1 四個官方範例：`check` 零錯誤 → `build` → `import`（全新）→ 受試連結可開啟
