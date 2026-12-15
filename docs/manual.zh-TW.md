@@ -299,6 +299,9 @@ build_jatos_study(source_dir="./my-study", new_identity=True)
 
 它把 study、component、batch uuid 全部換新並寫回來源，舊 `.jas` 留在 `<source>.identity-backup/`。
 
+身分比對只看得到 token 使用者是成員的 study。官方範例被許多人匯入過，在共用伺服器上它們的 uuid 可能已屬於別人的 study；
+這時 JATOS 會以 HTTP 403 拒絕上傳，結果會帶 `hint`，指向同樣的處理方式。在共用伺服器上以官方範例為起點時，請一開始就用 `new_identity=True`。
+
 ### 5.7 清掉沒有結果的 study 或 component
 
 反覆匯入會留下 inactive 的 component，練習用的 study 也會累積。刪除只限**一筆結果都沒有**的對象：
@@ -309,6 +312,18 @@ build_jatos_study(source_dir="./my-study", new_identity=True)
 
 id 與 uuid 都要給，而且必須指向伺服器上的同一個對象。結果筆數在 DELETE 前一刻讀取，讀不到就拒絕。啟用中的 component 另需 `confirm_active=True`。鎖定的 study 一律拒絕。
 **不要刪除連結仍在流通的 study**：讀取筆數與刪除之間開始作答的受試者看不到。
+
+### 5.8 讀取 study 的設定
+
+不開網頁也能看伺服器上的設定：
+
+```text
+get_jatos_study_properties(url, study_uuid_or_id=1234)
+```
+
+或 `jatos-cli properties 1234 --url …`。回應包含 study 的屬性（含匯入時保留的六項線上設定）、依順序排列的每個 component 及其 input、
+每個 batch 的人數上限、worker type、comments 與 input，以及 `member_count`（不回傳成員的使用者名稱）。input 同時有 `raw`（原樣）與
+`value`（解析後的 JSON）；比對請用 `value`，因為 JATOS 可能重排存放文字的空白。這個呼叫只發 GET，不會建立 study code。要修改設定請到 JATOS 網頁。
 
 ## 6. 工具參考
 
@@ -411,6 +426,7 @@ id 與 uuid 都要給，而且必須指向伺服器上的同一個對象。結�
 | 改了環境變數，工具還是說閘沒開 | server 繼承的是用戶端啟動時的環境 | 重啟 MCP 用戶端；或確認改的是正確的 `.mcp.json` |
 | 修了 bug，行為還是舊的 | 用戶端還載著舊的 server | 讀 `server://build` 比對指紋，重連 server |
 | `run_url` 是 `null` | 讀資料的工具預設不取連結，或該 batch 沒開這種 worker type | 看 `run_url_error`；用 `get_jatos_study_url` 或 `list_jatos_batches` |
+| 身分檢查沒有撞號，匯入卻回 HTTP 403 | uuid 屬於您不是成員的 study（共用伺服器上的官方範例常見） | 依 `hint`：`build_jatos_study(new_identity=True)`（5.6） |
 | 匯入後 assets 目錄名稱多了 `_2` | 伺服器上已有同名目錄 | 正常；回應的 `online_dir_name` 是實際名稱 |
 | Windows 上 JATOS 的 `loader.bat` 從其他磁碟啟動失敗 | 腳本切換目錄時沒換磁碟 | 先切到 JATOS 所在的磁碟再啟動 |
 
@@ -418,7 +434,7 @@ id 與 uuid 都要給，而且必須指向伺服器上的同一個對象。結�
 
 - **作答中更新**：更新前開始作答的受試者跑舊版，資料進同一個 component，只能靠 build_id 區分。
 - **刪除的時間窗**：筆數檢查與 DELETE 之間開始作答的受試者看不到。
-- **身分比對只看得到 token 使用者是成員的 study。** 別的使用者的 study 撞號時，要到 JATOS 匯入那一步才會發現。
+- **身分比對只看得到 token 使用者是成員的 study。** 別的使用者的 study 撞號時，要到 JATOS 匯入那一步才會發現（HTTP 403，結果帶 `hint`）。
 - **帶網址路徑前綴的伺服器**：用絕對路徑載入 `jatos.js` 的 study 會被拒絕；其餘功能已在 `/lab/` 前綴下實測。
 - **群組 study** 可以打包、部署與取回資料，但沒有在多位受試者同時作答的情況下實測過。
 - **不直接編輯 study 與 batch 屬性。** batch 屬性（worker type、人數上限、batchInput 等）依政策唯讀（design D7）；study 的六項線上設定（`endRedirectUrl`、`studyEntryMsg`、comments、linearStudy、allowPreview、groupStudy）在匯入時保留，其他 study 屬性只能經由來源 `.jas` 匯入改變。這些屬性可用 `get_jatos_study_properties` 與 `list_jatos_batches` 讀取；修改請在 JATOS 網頁上進行。JATOS REST API 1.1.0 其實提供 PATCH 端點（`/studies/{id}/properties`、`/batches/{id}`），這是 jatos-mcp 自己的設計選擇，不是 JATOS 的限制。

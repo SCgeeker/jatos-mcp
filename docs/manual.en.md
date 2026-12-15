@@ -370,6 +370,11 @@ build_jatos_study(source_dir="./my-study", new_identity=True)
 It replaces all study, component and batch uuids and writes them back to the source; the old `.jas` stays in
 `<source>.identity-backup/`.
 
+The identity check only sees studies the token's user is a member of. Official examples are imported by many
+people, so their uuids may already belong to someone else's study on a shared server; JATOS then refuses the
+upload with HTTP 403, and the result carries a `hint` that points to the same fix. When you start from an
+official example on a shared server, use `new_identity=True` from the start.
+
 ### 5.7 Remove a study or component without results
 
 Repeated imports leave inactive components behind, and practice studies pile up. Deletion is limited to
@@ -385,6 +390,20 @@ Both id and uuid are required, and they must point to the same object on the ser
 just before the DELETE, and the tool refuses if it cannot be read. An active component also needs
 `confirm_active=True`. A locked study is always refused. **Do not delete a study whose links are still
 circulating**: a participant who starts between reading the count and deleting is not seen.
+
+### 5.8 Read a study's settings
+
+To see what is set on the server without opening the web interface:
+
+```text
+get_jatos_study_properties(url, study_uuid_or_id=1234)
+```
+
+or `jatos-cli properties 1234 --url …`. The response has the study's properties (including the six online
+settings kept on import), every component in order with its input, every batch with its member limits, worker
+types, comments and input, and `member_count` (members' user names are never returned). Inputs come as `raw`
+(as stored) and `value` (parsed JSON); compare `value`, because JATOS may re-space the stored text. The call
+sends GET requests only and does not create a study code. To change a setting, use the JATOS web interface.
 
 ## 6. Tool reference
 
@@ -492,6 +511,7 @@ job of each script toolset.
 | The environment variable was changed, but the tool still says the gate is closed | the server inherits the environment the client started with | restart the MCP client, or check that you edited the right `.mcp.json` |
 | A bug was fixed, but the behaviour is still old | the client still has the old server loaded | read `server://build` to compare fingerprints, and reconnect the server |
 | `run_url` is `null` | data-reading tools do not fetch links by default, or the batch does not allow that worker type | look at `run_url_error`; use `get_jatos_study_url` or `list_jatos_batches` |
+| Import fails with HTTP 403 although the identity check found no collision | the uuid belongs to a study you are not a member of (common with official examples on shared servers) | follow the `hint`: `build_jatos_study(new_identity=True)` (5.6) |
 | After import the assets directory name has an extra `_2` | the server already has a directory with that name | normal; `online_dir_name` in the response is the actual name |
 | JATOS's `loader.bat` fails on Windows when started from another drive | the script changes directory without changing drive | switch to the drive JATOS is on before starting it |
 
@@ -501,7 +521,7 @@ job of each script toolset.
   their data go into the same component; only build_id tells them apart.
 - **The deletion time window**: a participant who starts between the count check and the DELETE is not seen.
 - **Identity comparison only sees studies the token's user is a member of.** A collision with another user's
-  study is only found at the JATOS import step.
+  study is only found at the JATOS import step (HTTP 403, with a `hint` in the result).
 - **Servers with a URL path prefix**: a study that loads `jatos.js` by absolute path is refused; every other
   function was tested under a `/lab/` prefix.
 - **Group studies** can be packaged, deployed and have their data retrieved, but were not tested with several

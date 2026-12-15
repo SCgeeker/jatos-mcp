@@ -11,6 +11,9 @@ JATOS can run: OSWeb, lab.js, jsPsych, PsychoPy, SurveyJS, games or hand-written
 > **Status: packaging, checking, deployment and results retrieval are all implemented, and all
 > tests pass.** Accepted on local JATOS 3.11.2 and 3.11.3 (see
 > [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)).
+> Reading study and batch properties (`get_jatos_study_properties`) was also tested read-only on two
+> public JATOS servers (see
+> [`openspec/changes/add-jatos-properties-read/tasks.md`](openspec/changes/add-jatos-properties-read/tasks.md)).
 > Licence: Apache-2.0 (see `LICENSE`).
 
 ## Install
@@ -168,9 +171,9 @@ restart the MCP client; reconnecting only the server is not enough.
 - **Component pages in an assets subfolder must still use `jatos.js`**, not `../jatos.js`: JATOS
   serves every component at `/publix/<study result>/<component uuid>/start`, so going up one level
   returns 404. `check_jatos_study` warns about this (`JATOS_JS_PARENT_PATH`).
-- Identity checks only see studies the token's user is a member of.
+- Identity checks only see studies the token's user is a member of. If a source's uuid belongs to a study you are not a member of, JATOS itself refuses the import with HTTP 403; the result then carries a `hint` pointing to `build_jatos_study(new_identity=True)`.
 - **No direct editing of study or batch properties.** Batch properties (worker types, member limits, batchInput and so on) are read-only by policy (design D7); the six online study settings (`endRedirectUrl`, `studyEntryMsg`, comments, linearStudy, allowPreview, groupStudy) are kept on import, and other study properties change only by importing the source `.jas`. They can be read with `get_jatos_study_properties` and `list_jatos_batches`; change them in the JATOS web interface. JATOS REST API 1.1.0 does offer PATCH endpoints (`/studies/{id}/properties`, `/batches/{id}`); this is jatos-mcp's own design choice, not a JATOS limitation.
-- Verified JATOS versions are 3.11.2 (full acceptance) and 3.11.3 (prefix test), both REST API 1.1.0.
+- Verified JATOS versions are 3.11.2 (full acceptance) and 3.11.3 (prefix test and properties reading), both REST API 1.1.0; properties reading was also checked on two public JATOS servers (REST API 1.1.0).
 
 ## Documentation
 
@@ -184,3 +187,9 @@ authoritative (in Chinese, except the specification delta, which is in English);
 - [`docs/en/design.md`](docs/en/design.md) — design decisions and reasons
 - [`docs/en/tasks.md`](docs/en/tasks.md) — task list
 - [`openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md) — specification delta (`jatos-study`)
+
+Reading study and batch properties (change `add-jatos-properties-read`):
+
+- [`docs/en/properties-proposal.md`](docs/en/properties-proposal.md) — why, rulings, what changes
+- [`docs/en/properties-tasks.md`](docs/en/properties-tasks.md) — task list and real-server test record
+- [`openspec/changes/add-jatos-properties-read/specs/jatos-study/spec.md`](openspec/changes/add-jatos-properties-read/specs/jatos-study/spec.md) — specification delta (`jatos-study`)
