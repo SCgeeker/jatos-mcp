@@ -29,3 +29,7 @@
     `list_jatos_batches` 一致。回應另有 `groupSessionWriteScope`（已補進輸出）與 `descriptionHash`（內部值，不輸出）。
   - 發現：官方範例的 uuid 可能已屬於伺服器上他人的 study；身分比對看不到它，JATOS 回 403。
     `import_jatos_study` 的 403 結果現在帶 `hint`，指向 `build_jatos_study(new_identity=True)`。
+- [x] 4.3 另一台公開 JATOS 伺服器上收案中的真實 study（2 個，唯讀；不匯入、不取碼、不讀結果）
+  - 2026-12-15：各 1 個 component（`componentInput` 有內容，解析成功）、7 與 8 個 batch（順序、欄位、
+    `batch_input` 解析與 `list_jatos_batches` 一致），只發 GET，成員只回人數。補上了 4.1 未涵蓋的
+    `componentInput` 有內容與多 batch 的真實情況。
