@@ -32,7 +32,6 @@ uv tool upgrade jatos-mcp                                   # 日後更新
    （https://docs.astral.sh/uv/getting-started/installation/），再開一個新的 shell。
 2. 從 GitHub 安裝套件：
    `uv tool install git+https://github.com/SCgeeker/jatos-mcp`
-   如果 git 要求帳號密碼或回報找不到 repository，請停下來告訴我：repo 可能還沒公開。
 3. 用 `uv tool dir --bin` 找出指令安裝的資料夾，確認 `<該資料夾>/jatos-cli --help` 能執行。
    下面的 <指令> 請用 `<該資料夾>/jatos-mcp` 的完整路徑（Windows 是 `jatos-mcp.exe`），
    因為桌面 app 不一定看得到 shell 的 PATH。

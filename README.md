@@ -38,8 +38,6 @@ and connect it to my MCP client. Follow these steps and report the result of eac
    installer from https://docs.astral.sh/uv/getting-started/installation/ and open a new shell.
 2. Install the package from GitHub:
    `uv tool install git+https://github.com/SCgeeker/jatos-mcp`
-   If git asks for credentials or reports that the repository is not found, stop and tell me:
-   the repository may not be public yet.
 3. Find where the commands were installed with `uv tool dir --bin`, and check that
    `<that folder>/jatos-cli --help` runs. Use the full path of `<that folder>/jatos-mcp`
    (`jatos-mcp.exe` on Windows) as <command> below, because desktop apps may not see the
