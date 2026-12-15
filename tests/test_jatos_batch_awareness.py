@@ -164,7 +164,7 @@ def test_batch_id_flows_into_study_code_request(monkeypatch):
     log = []
     _install(monkeypatch, get_log=log)
 
-    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID, batch_id=str(BATCH_WAVE2["id"]))
+    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID, batch_id=str(BATCH_WAVE2["id"]), with_run_url=True)
 
     hits = _code_calls(log)
     assert hits, f"未向 studyCodes 端點索取：{log}"
@@ -177,7 +177,7 @@ def test_batch_filtered_response_carries_that_batchs_link(monkeypatch):
     """資料是 TEST batch 的，連結就不得是 Default batch 的。"""
     _install(monkeypatch)
 
-    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID, batch_id=str(BATCH_TEST["id"]))
+    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID, batch_id=str(BATCH_TEST["id"]), with_run_url=True)
 
     assert res["run_url"] != f"{BASE}/publix/{CODE_DEFAULT}", (
         "回應描述 TEST batch，卻附上 Default batch 的連結——"
@@ -195,7 +195,7 @@ def test_deactivated_worker_type_yields_named_reason(monkeypatch):
     """
     _install(monkeypatch)
 
-    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID, batch_id=str(BATCH_TEST["id"]))
+    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID, batch_id=str(BATCH_TEST["id"]), with_run_url=True)
 
     assert res["run_url"] is None, res["run_url"]
     assert res.get("study_code") is None
@@ -209,7 +209,7 @@ def test_active_worker_type_still_yields_a_link(monkeypatch):
     _install(monkeypatch)
 
     res = srv.list_jatos_results(BASE, "tok", STUDY_UUID,
-                                 batch_id=str(BATCH_DEFAULT["id"]))
+                                 batch_id=str(BATCH_DEFAULT["id"]), with_run_url=True)
 
     assert res["run_url"] == f"{BASE}/publix/{CODE_DEFAULT}", res["run_url"]
     assert res.get("run_url_error") in (None, "")
@@ -309,7 +309,7 @@ def test_default_path_sends_no_batch_id(monkeypatch):
     log = []
     _install(monkeypatch, get_log=log)
 
-    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID)
+    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID, with_run_url=True)
 
     _, params = _code_calls(log)[-1]
     assert "batchId" not in (params or {}), params
@@ -341,6 +341,21 @@ def test_batch_properties_unreadable_does_not_block_the_link(monkeypatch):
     monkeypatch.setattr(httpx, "post", lambda url, **k: _FakeResp(
         {"data": [{"studyResults": []}]}, 200))
 
-    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID)
+    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID, with_run_url=True)
 
     assert res["run_url"] == f"{BASE}/publix/{CODE_DEFAULT}"
+
+
+# ── 讀結果的工具預設不取碼（2026-12-15 本機驗證的發現）────────
+
+def test_list_results_requests_no_study_code_by_default(monkeypatch):
+    """取碼會在伺服器建立 StudyLink；讀結果不該有這個副作用。"""
+    log = []
+    _install(monkeypatch, get_log=log)
+
+    res = srv.list_jatos_results(BASE, "tok", STUDY_UUID, batch_id=str(BATCH_WAVE2["id"]))
+
+    assert _code_calls(log) == [], _code_calls(log)
+    assert res["ok"] is True
+    assert res["run_url"] is None
+    assert "get_jatos_study_url" in str(res["run_url_error"])

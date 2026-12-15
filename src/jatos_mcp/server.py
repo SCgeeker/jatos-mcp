@@ -723,7 +723,7 @@ def _records_from_results_zip(zip_bytes: bytes, state_filter: str = "",
 @mcp.tool()
 def export_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", out_csv: str = "",
                          batch_id: str = "", component_id: str = "", state: str = "",
-                         include_context: bool = True) -> dict:
+                         include_context: bool = True, with_run_url: bool = False) -> dict:
     """下載某 JATOS study 的 results zip → 攤平為 OpenSesame 風格 CSV（UTF-8、逗號、全欄雙引號、
     header 首列、每 trial 一列、欄位＝metadata 三欄＋所有記錄變數的聯集；異質列缺欄留空）。
 
@@ -737,7 +737,11 @@ def export_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", 
 
     `include_context=True` 時，把每個 result 的 context（瀏覽器／螢幕／開始時間／
     JATOS 版本）攤平成欄位補進它的每一列。**context 只有按過「結束」的 result 才有**，
-    其缺席不是錯誤，也不得作為排除受試者的依據——那會剛好排除掉所有中途離開的人。"""
+    其缺席不是錯誤，也不得作為排除受試者的依據——那會剛好排除掉所有中途離開的人。
+
+    `with_run_url` defaults to False: asking JATOS for a study code is not read-only (it creates a
+    study link when the batch has none), so `run_url` is null and `run_url_error` says why.
+    Pass True to get the participant link of the same batch."""
     import csv as _csv
     import httpx
     url = _jatos_base(url)  # harden-jatos-client：尾斜線／/jatos 後綴由工具吸收
@@ -747,8 +751,11 @@ def export_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", 
         return {"ok": False, "error": _cred_err, "study_id": None,
                 "study_uuid": None, "run_url": None, "jatos_gui_url": None,
                 "run_url_error": None}
-    # batch-aware-study-links：batch_id 同時決定「取哪一批的資料」與「附哪一批的連結」
-    resolved = _jatos_resolve_study(url, token, study_uuid_or_id, batch_id=batch_id)
+    # batch-aware-study-links：batch_id 同時決定「取哪一批的資料」與「附哪一批的連結」。
+    # 預設不取碼（run_url 為 null 並在 run_url_error 說明）：取碼會在伺服器建立 StudyLink，
+    # 讀結果的工具不應有這個副作用。with_run_url=True 才取，且連結屬於同一個 batch。
+    resolved = _jatos_resolve_study(url, token, study_uuid_or_id, batch_id=batch_id,
+                                    with_run_url=with_run_url)
     jf = {k: resolved.get(k) for k in
           ("study_id", "study_uuid", "run_url", "jatos_gui_url", "run_url_error")}
     if not resolved.get("ok"):
@@ -849,9 +856,14 @@ def export_jatos_result_files(url: str, token: str = "", study_uuid_or_id: str =
 
 
 @mcp.tool()
-def list_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", batch_id: str = "") -> dict:
+def list_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", batch_id: str = "",
+                       with_run_url: bool = False) -> dict:
     """發現某 JATOS study 有哪些結果可下載：POST /results/metadata → 彙整 result_total、
-    by_state（各 studyState 計數）、worker_count、一行 summary。JATOS 欄位隨附；不 throw。"""
+    by_state（各 studyState 計數）、worker_count、一行 summary。JATOS 欄位隨附；不 throw。
+
+    `with_run_url` defaults to False: asking JATOS for a study code is not read-only (it creates a
+    study link when the batch has none), so `run_url` is null and `run_url_error` says why.
+    Pass True to get the participant link of the same batch."""
     from collections import Counter
 
     import httpx
@@ -862,8 +874,11 @@ def list_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", ba
         return {"ok": False, "error": _cred_err, "study_id": None,
                 "study_uuid": None, "run_url": None, "jatos_gui_url": None,
                 "run_url_error": None}
-    # batch-aware-study-links：batch_id 同時決定「取哪一批的資料」與「附哪一批的連結」
-    resolved = _jatos_resolve_study(url, token, study_uuid_or_id, batch_id=batch_id)
+    # batch-aware-study-links：batch_id 同時決定「取哪一批的資料」與「附哪一批的連結」。
+    # 預設不取碼（run_url 為 null 並在 run_url_error 說明）：取碼會在伺服器建立 StudyLink，
+    # 讀結果的工具不應有這個副作用。with_run_url=True 才取，且連結屬於同一個 batch。
+    resolved = _jatos_resolve_study(url, token, study_uuid_or_id, batch_id=batch_id,
+                                    with_run_url=with_run_url)
     jf = {k: resolved.get(k) for k in
           ("study_id", "study_uuid", "run_url", "jatos_gui_url", "run_url_error")}
     if not resolved.get("ok"):

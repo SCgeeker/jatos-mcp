@@ -86,3 +86,19 @@ def test_runs_as_a_script(tmp_path):
                        capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["ok"] is True
+
+
+def test_results_commands_do_not_ask_for_a_run_url_by_default(monkeypatch):
+    """Fetching a study code creates a study link on the server; reading results must not."""
+    _cli = cli
+    seen = {}
+    monkeypatch.setattr(_cli._srv, "list_jatos_results",
+                        lambda *a, **k: (seen.__setitem__("list", k), {"ok": True})[1])
+    monkeypatch.setattr(_cli._srv, "export_jatos_results",
+                        lambda *a, **k: (seen.__setitem__("export", k), {"ok": True})[1])
+    _cli.main(["results", "--url", "http://x", "--token", "t", "7"])
+    _cli.main(["export-results", "--url", "http://x", "--token", "t", "7", "out.csv"])
+    assert seen["list"]["with_run_url"] is False and seen["export"]["with_run_url"] is False
+    seen.clear()
+    _cli.main(["results", "--url", "http://x", "--token", "t", "7", "--with-run-url"])
+    assert seen["list"]["with_run_url"] is True

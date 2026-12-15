@@ -83,6 +83,7 @@
 - [x] 8.1 `src/jatos_mcp/cli.py`：`check`、`build`、`status`、`studies`、`url`、`batches`、`results`、
       `export-results`、`export-files`、`export-study`、`check-input`；**沒有部署指令**（測試鎖住）
 - [x] 8.2 CLI 與 MCP 共用同一組函式，不各寫一份
+- [x] 8.3 `results`／`export-results` 預設不取 study code（取碼會建立 StudyLink）；`--with-run-url` 才取
 
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
 - [ ] 9.1 四個官方範例：`check` 零錯誤 → `build` → `import`（全新）→ 受試連結可開啟

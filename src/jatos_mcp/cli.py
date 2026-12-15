@@ -77,6 +77,9 @@ def build_parser() -> argparse.ArgumentParser:
     _add_server(p)
     p.add_argument("study")
     p.add_argument("--batch-id", default="")
+    p.add_argument("--with-run-url", action="store_true",
+                   help="also return the participant link (asks JATOS for a study code, "
+                        "which creates a study link if the batch has none)")
 
     p = sub.add_parser("export-results", help="results flattened to one CSV (rows must be JSON objects)")
     _add_server(p)
@@ -84,6 +87,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("out_csv")
     p.add_argument("--state", default="")
     p.add_argument("--batch-id", default="")
+    p.add_argument("--with-run-url", action="store_true",
+                   help="also return the participant link (asks JATOS for a study code, "
+                        "which creates a study link if the batch has none)")
 
     p = sub.add_parser("export-files", help="result data and uploaded files, unchanged, with an index")
     _add_server(p)
@@ -123,10 +129,12 @@ def run(args: argparse.Namespace):
     if c == "batches":
         return _srv.list_jatos_batches(args.url, args.token, args.study)
     if c == "results":
-        return _srv.list_jatos_results(args.url, args.token, args.study, batch_id=args.batch_id)
+        return _srv.list_jatos_results(args.url, args.token, args.study, batch_id=args.batch_id,
+                                       with_run_url=args.with_run_url)
     if c == "export-results":
         return _srv.export_jatos_results(args.url, args.token, args.study, args.out_csv,
-                                         state=args.state, batch_id=args.batch_id)
+                                         state=args.state, batch_id=args.batch_id,
+                                         with_run_url=args.with_run_url)
     if c == "export-files":
         return _srv.export_jatos_result_files(args.url, args.token, args.study, args.out_dir,
                                               batch_id=args.batch_id, state=args.state)

@@ -403,6 +403,17 @@ the archive holds no content.
 submit CSV, a single JSON document or plain text, or upload audio, video and images; none of that can be
 flattened, and in a multi-component study a result means nothing without knowing which component produced it.
 
+Reading results SHALL NOT request a study code unless the caller asks for it. `GET .../studyCodes` creates a
+study link on the server when the batch has none, so `list_jatos_results`, `export_jatos_results` and
+`export_jatos_result_files` return `run_url: null` with a `run_url_error` naming `get_jatos_study_url`.
+`list_jatos_results` and `export_jatos_results` accept `with_run_url=true` (CLI `--with-run-url`), and the
+link is then the one of the batch the results were filtered by.
+
+#### Scenario: Reading results leaves no study link behind
+
+- WHEN `list_jatos_results` or `export_jatos_results` is called without `with_run_url`
+- THEN no request SHALL be sent to the `studyCodes` endpoint
+
 #### Scenario: Data that is not JSON is preserved
 
 - WHEN a component result's data is CSV text
