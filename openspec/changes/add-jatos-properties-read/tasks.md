@@ -15,10 +15,13 @@
 - [x] 3.1 README 與手冊中英兩版
 
 ## 4. 實測（csc 的電腦）
-- [ ] 4.1 本機 JATOS 3.11.3（9000）：多 component、多 batch、group study 的回應形狀與 schema 一致
+- [x] 4.1 本機 JATOS 3.11.3（9000）：多 component、多 batch、group study 的回應形狀與 schema 一致
   - 2026-12-15：同兩件官方範例以新 study 匯入後讀取，apiVersion 1.1.0，頂層欄位與 cortex 相同，
     只發 GET，無成員名稱。lab.js Flanker（builder 匯出經 jatos-mcp 打包、新身分）在兩台亦通過。
-    尚未涵蓋：多 component、多 batch、group study、batchInput 有內容。
+  - 補測：官方 group_and_batch_test（groupStudy、2 component）換新身分，來源另加第二個 batch，
+    兩台各以新 study 匯入。component 順序、兩個 batch 的上限／worker type／comments／`batch_input`、
+    `groupSessionWriteScope`（MEMBER）、`study_input`、member_count 皆正確，只發 GET。
+    JATOS 會重排 input 的空白：比對請用 `value`，不要用 `raw`。未涵蓋：`componentInput` 有內容（僅單元測試）。
 - [x] 4.2 cortex：`apiVersion`、`withBatchProperties` 生效、欄位名稱、`members` 實際內容、只發 GET（csc 指定的 study）
   - 2026-12-15：官方範例 OSWeb lexical-decision 與 jsPsych 7 simple RT 各以新 study 匯入後讀取。
     apiVersion 1.1.0；每次讀屬性只發 2 個 GET；鍵名為 `components`／`batches`／`studyInput`／
