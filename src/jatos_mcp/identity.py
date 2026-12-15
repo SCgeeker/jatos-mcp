@@ -19,7 +19,10 @@ JATOS treats the three kinds of uuid differently on import (ImportExportService,
 
 - a study uuid that is on the server means "the same study": the import overwrites it;
 - a component uuid that belongs to ANOTHER study is refused with 403, after the upload;
-- a batch uuid has no uniqueness constraint at all: a duplicate is accepted silently.
+- a batch uuid that another study uses is not pre-checked: the import fails with HTTP 500 on the
+  database's unique index BATCH(UUID).  The transaction is rolled back, but the already moved
+  assets directory stays on the server's disk as an orphan (seen on JATOS 3.11.2, 2026-12-15;
+  the entity model alone shows no unique constraint, which is why this is recorded here).
 
 Native exporters cause the opposite problem (a new uuid on every export of the same study).
 ``identity_report`` puts both directions in one place:
@@ -135,8 +138,9 @@ def identity_report(src_data: dict, studies: list) -> dict:
                       "source, an example used as a starting point), give it its own identity with "
                       "build_jatos_study(new_identity=True).")
     if any(c["kind"] == "batch" for c in collisions):
-        advice.append("A batch uuid of the source is also used by another study. JATOS does not check "
-                      "this, and a batch looked up by uuid then becomes ambiguous. Renew the identity "
+        advice.append("A batch uuid of the source is also used by another study. JATOS fails such a "
+                      "first import with HTTP 500 (unique index on batch uuid) and leaves an orphan "
+                      "assets directory on the server's disk. Renew the identity "
                       "with build_jatos_study(new_identity=True) before a first import.")
     if combination == "update_title_differs":
         advice.append(f"The study uuid is on the server under another title ({online.get('title')!r} vs "

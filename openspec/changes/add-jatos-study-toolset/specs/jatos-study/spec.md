@@ -483,7 +483,9 @@ request: a component uuid that belongs to another study; and, when the study is 
 batch uuid that belongs to another study.
 
 JATOS treats the three uuids differently: a known study uuid means overwrite, a component uuid of another
-study is refused with 403 after the upload, and a batch uuid is not checked at all. Native exporters do the
+study is refused with 403 after the upload, and a batch uuid that another study uses makes a first import
+fail with 500 on a database unique index while leaving an orphan assets directory on the server's disk
+(JATOS 3.11.2). Refusing before the upload is therefore required, not a convenience. Native exporters do the
 opposite and change uuids on every export. One report covers both directions.
 
 #### Scenario: A component of another study stops the import before the upload

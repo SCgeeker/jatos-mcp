@@ -1428,7 +1428,8 @@ def check_jatos_study_identity(url: str, token: str = "", source_dir: str = "") 
     assets directory name) with what is on a JATOS server, BEFORE importing.
 
     JATOS overwrites a study with the same study uuid, refuses (403) a component uuid that
-    belongs to another study, and does not check batch uuids at all. Native exporters do the
+    belongs to another study, and fails with 500 (leaving an orphan assets directory on the server's
+    disk) on a batch uuid that another study uses. Native exporters do the
     opposite and change uuids on every export. `combination` says which case the source is in:
     `update` (same study, in-place update), `update_title_differs` (uuid on the server under
     another title: possibly two studies sharing a uuid), `new`, or `new_same_title` (looks like
@@ -1877,7 +1878,9 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
 
     # ── 身分撞號（與 check_jatos_study_identity 同一份比對）──────────
     # component uuid 屬於別的 study：JATOS 會在上傳之後回 403，這裡在上傳之前就說清楚。
-    # batch uuid 與別的 study 重複：JATOS 完全不檢查，全新匯入時由這裡擋；就地更新不動線上 batch，不檢查。
+    # batch uuid 與別的 study 重複：JATOS 不做事前檢查，全新匯入會撞上資料庫唯一索引 BATCH(UUID) 而回 500；
+    # 交易會回復，但已搬進去的資產目錄留在伺服器磁碟上成為孤兒（JATOS 3.11.2 實測，2026-12-15）。
+    # 所以這道事前拒絕是必要的，不是保險。就地更新不動線上 batch，不檢查。
     identity = identity_report(src.data, existing_studies)
     _bad = [c for c in identity["collisions"]
             if c["kind"] == "component" or (c["kind"] == "batch" and existing is None)]
@@ -1889,7 +1892,7 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
             for c in _bad)
         return _jatos_refusal(
             "已拒絕匯入：來源的身分與伺服器上**另一個 study** 撞號。\n- " + listed + "\n"
-            "component uuid 撞號時 JATOS 會以 403 拒絕；batch uuid 撞號 JATOS 不檢查，但之後以 uuid 查 batch 會指向不確定的那一個。\n"
+            "component uuid 撞號時 JATOS 會以 403 拒絕；batch uuid 撞號時 JATOS 會回 500，並在伺服器磁碟上留下孤兒資產目錄。\n"
             "若這份來源其實是另一個 study（複製來的來源、拿別人的範例當起點），請以 "
             "build_jatos_study(source_dir, new_identity=True) 換新身分後再匯入；"
             "若它就是上面那個 study，來源的 study uuid 不對，請以 seed_from 重新收編。未發出任何寫入請求。",

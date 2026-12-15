@@ -219,7 +219,8 @@ JATOS 1.1.0 可經 REST 完整讀寫 batch 與 session；不提供寫入工具�
 
 JATOS 匯入時對三種 uuid 的處理不一致（`ImportExportService`、資料模型）：
 study uuid 相同＝同一個 study，直接覆蓋；component uuid 屬於別的 study＝上傳後 403
-（`checkForExistingComponents`）；batch uuid 沒有唯一限制，重複時靜默接受。
+（`checkForExistingComponents`）；batch uuid 重複時 JATOS 不做事前檢查，全新匯入會撞上資料庫唯一索引 `BATCH(UUID)` 而回 500；交易回復，
+但已搬入的資產目錄會留在伺服器磁碟上成為孤兒（實體模型上看不到這個唯一限制，是實測才知道的）。
 原生匯出器的問題方向相反（同一個 study 每次匯出換 uuid，D1）。兩者併成四種組合：
 
 | | 伺服器上有相同 uuid | 沒有 |
@@ -245,7 +246,10 @@ study uuid 相同＝同一個 study，直接覆蓋；component uuid 屬於別的
   匯入回應帶 `online_dir_name`（名稱已被使用時 JATOS 會自動加後綴）。
 - **C** `list_jatos_studies` 帶 `locked`。
 
-未實測（僅依原始碼）：component 撞號的 403；batch uuid 重複對既有 study 的實際影響。
+本機 JATOS 3.11.2 實測（2026-12-15，繞過工具直接匯入）：component uuid 撞號 → 403，訊息清楚，不留殘餘；
+只有 batch uuid 撞號 → 500（唯一索引 23505），交易回復，但留下孤兒資產目錄
+`study_assets_root/dot-density-metacognition_2`；`/` 路徑的匯入失敗也會留下 `JatosImport_*` 暫存目錄。
+所以 batch uuid 的事前拒絕是必要的：工具在上傳前擋下，伺服器上才不會留下東西。
 
 ## D13 刪除原則：只刪沒有結果的 study 或 component（2026-12-15，csc 裁定）
 
