@@ -93,9 +93,12 @@
 - [x] 8b.5 路徑前綴＋`/assets/javascripts/jatos.js` 於匯入前拒絕
 - [x] 8b.6 收編：`/` 開頭的壓縮檔路徑、物件形式的 input、通用目錄名稱提示；`list_jatos_studies` 帶 `locked`
 - [x] 8b.7 `delete_jatos_study`、`delete_jatos_component`：`JATOS_ALLOW_DELETE` 閘、零結果、fail closed、稽核
-- [ ] 8b.8 本機 JATOS 實測：Dot Density／Binocular Rivalry 三種撞號、只換 study uuid 時的 403、
-      batch uuid 重複的實際影響、四個 `/` 路徑範例的收編、刪除 302／303 與一個無結果的測試 study
-      （刪除需要人開 `JATOS_ALLOW_DELETE`）
+- [x] 8b.8 本機 JATOS 3.11.2 實測刪除（2026-12-15，c356d71；`JATOS_ALLOW_DELETE` 由人開啟）：
+      5 個不該刪的情形（有結果、鎖定、id 與 uuid 不符）全部拒絕且零寫入；只刪掉 component 302、303 與
+      study 229；結果 65／66 前後不變；稽核紀錄正確、token 遮蔽。
+      繞過工具的直接匯入另確認：component uuid 撞號 → 403、不留殘餘；batch uuid 撞號 → 500 並留下孤兒資產目錄。
+- [ ] 8b.9 尚未收到實測回報的部分：經由工具的撞號拒絕（Dot Density／Binocular Rivalry）、`new_identity` 後匯入、
+      四個 `/` 路徑範例的收編、路徑前綴檢查（本機伺服器沒有前綴，只能以模擬伺服器測）
 
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
 - [ ] 9.1 四個官方範例：`check` 零錯誤 → `build` → `import`（全新）→ 受試連結可開啟
