@@ -75,7 +75,14 @@ def parse_credentials_file(path: str) -> dict:
 
 
 def resolve_token(url: str, token: str) -> tuple:
-    """→ `(token, error)`。`error` 非 None 時呼叫端**不得發出請求**。
+    """→ `(token, error)`. See `resolve_token_source`, which also names where the token came from."""
+    tok, err, _source = resolve_token_source(url, token)
+    return tok, err
+
+
+def resolve_token_source(url: str, token: str) -> tuple:
+    """→ `(token, error, source)`；source 為 argument／file／env／none（稽核用，不含憑證）。
+    `error` 非 None 時呼叫端**不得發出請求**。
 
     順序：呼叫參數 → 憑證檔（`JATOS_CREDENTIALS_FILE`，依 `url` 比對）→ `JATOS_TOKEN`。
 
@@ -83,7 +90,7 @@ def resolve_token(url: str, token: str) -> tuple:
     前三種在這裡產生；後兩種由呼叫端在收到回應後判定——**過期只能由伺服器說**。
     """
     if token:
-        return token, None
+        return token, None, "argument"
 
     src = os.environ.get("JATOS_CREDENTIALS_FILE", "").strip()
     env_token = os.environ.get("JATOS_TOKEN", "").strip()
@@ -93,21 +100,21 @@ def resolve_token(url: str, token: str) -> tuple:
             entries = parse_credentials_file(src)
         except Exception as e:
             return None, (f"憑證來源讀不到：{src}（{type(e).__name__}）。"
-                          f"請確認 JATOS_CREDENTIALS_FILE 指向的檔案存在且可讀。")
+                          f"請確認 JATOS_CREDENTIALS_FILE 指向的檔案存在且可讀。"), "none"
         want = _norm(url)
         for name, ent in entries.items():
             if _norm(ent["url"]) == want or name.lower() == want:
-                return ent["token"], None
+                return ent["token"], None, "file"
         if env_token:
-            return env_token, None
+            return env_token, None, "env"
         names = sorted(entries) or ["（無任何條目）"]
         return None, (f"憑證來源沒有這台伺服器：{url}。"
                       f"來源 {src} 含有的伺服器：{'、'.join(names)}。"
-                      f"請確認 url 是否打錯，或在來源中補上該台。")
+                      f"請確認 url 是否打錯，或在來源中補上該台。"), "none"
 
     if env_token:
-        return env_token, None
+        return env_token, None, "env"
 
     return None, ("未設定憑證來源：token 參數為空，且環境變數 JATOS_CREDENTIALS_FILE "
                   "與 JATOS_TOKEN 皆未設定。請在啟動 MCP server 的環境設定其一——"
-                  "這樣憑證就不必經過對話與工具參數。")
+                  "這樣憑證就不必經過對話與工具參數。"), "none"

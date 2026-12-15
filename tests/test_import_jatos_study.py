@@ -135,7 +135,7 @@ def test_omitted_token_is_resolved_from_the_environment(fake, tmp_path, source, 
     assert res["ok"] is True, res
     assert "from-env" not in json.dumps(res)
     last = audit(tmp_path)[-1]
-    assert last["args"]["credential_from"] == "resolved" and "from-env" not in json.dumps(last)
+    assert last["args"]["credential_from"] == "env" and "from-env" not in json.dumps(last)
 
 
 def test_no_token_anywhere_is_refused_before_any_request(fake, tmp_path, source, monkeypatch):
@@ -144,6 +144,7 @@ def test_no_token_anywhere_is_refused_before_any_request(fake, tmp_path, source,
     res = srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
     assert res["ok"] is False and fake.log == []
     assert "token" in res["error"]
+    assert audit(tmp_path)[-1]["args"]["credential_from"] == "none"
 
 
 def test_resolving_a_token_does_not_open_the_deploy_gate(fake, tmp_path, source, monkeypatch):

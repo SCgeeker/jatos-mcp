@@ -1479,8 +1479,13 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
     # 憑證解析（csc 裁定 2026-12-15）：token 省略時與唯讀工具一樣從 JATOS_CREDENTIALS_FILE／
     # JATOS_TOKEN 取用，token 不必進入對話。部署仍只由 JATOS_ALLOW_DEPLOY 這道人開的閘決定，
     # 且解析排在部署閘與已轉換閘之後。解析不到就拒絕，不送出空的 Bearer。
-    audit_args["credential_from"] = "argument" if str(token or "").strip() else "resolved"
-    token, _cred_err = _resolve_jatos_token(url, token)
+    # credential_from 記的是來源名稱（argument／file／env／none），從不記憑證本身；
+    # none 表示解析失敗，稽核上要和「解析成功」分得開。
+    try:
+        from ._credentials import resolve_token_source
+    except ImportError:
+        from _credentials import resolve_token_source
+    token, _cred_err, audit_args["credential_from"] = resolve_token_source(url, token)
     if _cred_err or not str(token or "").strip():
         _audit("import_jatos_study", "refused-capability", audit_args)
         return _jatos_refusal(
@@ -1723,6 +1728,9 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
                     "study_uuid": study_uuid, "run_url": None, "study_code": None,
                     "jatos_gui_url": None}
 
+        # 匯入成功後取碼是刻意保留的：部署已是人開閘後的寫入，受試連結是部署的交付物，
+        # 取碼可能建立的 StudyLink 屬於這次部署的一部分（就地更新時通常早已存在）。
+        # 讀取類工具才預設不取（見 _jatos_resolve_study 的 with_run_url）。
         run_url, study_code, run_url_error = _jatos_run_url(url, token, study_id)
         response = {
             "ok": not preserve_failed,
