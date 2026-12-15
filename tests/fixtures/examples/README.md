@@ -19,7 +19,9 @@ survive unpack -> build -> unpack unchanged except for the build identifier.
 | `drawing_and_upload.jzip` | 2 components, `uploadResultFile` | `ea3eef54c055ef90448976656cbe43bcf5d4c203803f515fc396d92b12692c3b` |
 | `group_chat.jzip` | `groupStudy: true` | `ce42278954626049842c650b60f91dd40c63a303cb33b5506203a9c24cd2f235` |
 
-The fork's own `test/resources/potato_compass.jzip` is used as well.
+`potato_compass.jzip` (sha256 `8bf0af44340abfc89838c929b23d73230312018eacd43b30bd76e187565cf08d`) is the test study of the JATOS source tree
+(`test/resources/potato_compass.jzip`, Apache-2.0), copied here so the tests do not depend on where this
+directory is checked out.
 
 To run the same checks over every official example, download them into a directory and set
 `JATOS_EXAMPLES_DIR` to it; `tests/test_build_check_examples.py` then covers each `.jzip` found

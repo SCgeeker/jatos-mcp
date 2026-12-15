@@ -19,14 +19,10 @@ from jatos_mcp.check import check_jatos_study
 from jatos_mcp.study_source import BUILD_ID_KEY
 
 HERE = Path(__file__).parent
-FORK_ROOT = HERE.parents[1]  # jatos-mcp/ lives inside the JATOS fork
 
 
 def _archives():
     found = sorted((HERE / "fixtures" / "examples").glob("*.jzip"))
-    potato = FORK_ROOT / "test" / "resources" / "potato_compass.jzip"
-    if potato.is_file():
-        found.append(potato)
     extra = os.environ.get("JATOS_EXAMPLES_DIR")
     if extra:
         found += sorted(Path(extra).glob("*.jzip"))
