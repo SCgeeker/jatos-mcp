@@ -306,6 +306,16 @@ script type to any study is no reason to re-decide them.
 - WHEN the server already holds a study with the source's uuid and `overwrite_study_id` is not given
 - THEN `import_jatos_study` SHALL refuse and SHALL state the existing study's id
 
+`import_jatos_study` MAY resolve an omitted token from `JATOS_CREDENTIALS_FILE` / `JATOS_TOKEN`, as the
+read-only tools do, so that a token need not enter the conversation (ruled by csc, 2026-12-15; the OpenSesame
+client does not). Resolution SHALL come after the capability gate and the converted-source gate, SHALL never
+stand in for `JATOS_ALLOW_DEPLOY`, and an unresolvable token SHALL be refused before any network request.
+
+#### Scenario: A resolved token does not open the gate
+
+- WHEN `JATOS_ALLOW_DEPLOY` is unset and a token is available in the environment
+- THEN `import_jatos_study` SHALL refuse without any network request
+
 ### Requirement: Deployment accepts only a converted study source
 
 `import_jatos_study` SHALL take a study source directory and SHALL refuse, before any network request,

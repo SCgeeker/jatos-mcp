@@ -138,9 +138,9 @@ def _parse_credentials_file(path: str) -> dict:
 def _resolve_jatos_token(url: str, token: str) -> tuple:
     """唯讀 JATOS 工具的憑證解析 → `(token, error)`；error 非 None 時不得發請求。
 
-    只給**唯讀**工具用。`jatos_import_study` 刻意不呼叫本函式：憑證與
-    `JATOS_ALLOW_DEPLOY` 是兩道獨立的閘，拿掉一道等於讓環境變數獨扛，
-    那要由使用者單獨裁定（openspec: credentials-need-not-enter-conversation）。
+    唯讀工具與 `import_jatos_study` 共用。原專案的匯入刻意不解析憑證（憑證與
+    `JATOS_ALLOW_DEPLOY` 是兩道獨立的閘，須由使用者單獨裁定）；csc 於 2026-12-15 裁定
+    本工具集的匯入可以解析，部署由 `JATOS_ALLOW_DEPLOY` 這道人開的閘把關。
     """
     # 先相對、失敗回退絕對：`.mcp.json` 以**腳本**啟動（`python .../server.py`），
     # 此時 `__package__` 為空、套件目錄又無 `__init__.py`，相對匯入必拋
@@ -1366,7 +1366,7 @@ _UNCONVERTED_HELP = (
 
 
 @mcp.tool()
-def import_jatos_study(url: str, token: str, source_dir: str, jzip_dir: str = "",
+def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir: str = "",
                        overwrite_study_id: int = 0, confirm_content_change: bool = False,
                        confirm_study_input_change: bool = False, confirm_new_study: bool = False,
                        end_redirect_url: str = "") -> dict:
@@ -1476,13 +1476,15 @@ def import_jatos_study(url: str, token: str, source_dir: str, jzip_dir: str = ""
             + listed + "\n" + hint,
             study_uuid=src.data.get("uuid"))
     study_uuid = str(src.data.get("uuid"))
-    if not str(token or "").strip():
-        # 匯入刻意不從 JATOS_CREDENTIALS_FILE／JATOS_TOKEN 解析憑證（見 _resolve_jatos_token）：
-        # 憑證與部署閘是兩道獨立的閘。空 token 在這裡說清楚，不讓它變成伺服器端的 "Bearer " 錯誤。
+    # 憑證解析（csc 裁定 2026-12-15）：token 省略時與唯讀工具一樣從 JATOS_CREDENTIALS_FILE／
+    # JATOS_TOKEN 取用，token 不必進入對話。部署仍只由 JATOS_ALLOW_DEPLOY 這道人開的閘決定，
+    # 且解析排在部署閘與已轉換閘之後。解析不到就拒絕，不送出空的 Bearer。
+    audit_args["credential_from"] = "argument" if str(token or "").strip() else "resolved"
+    token, _cred_err = _resolve_jatos_token(url, token)
+    if _cred_err or not str(token or "").strip():
         _audit("import_jatos_study", "refused-capability", audit_args)
         return _jatos_refusal(
-            "已拒絕部署：token 為空。import_jatos_study 不會像唯讀工具那樣從 JATOS_CREDENTIALS_FILE／"
-            "JATOS_TOKEN 取用憑證，token 必須由呼叫端明確傳入。未發出任何網路請求。",
+            "已拒絕部署：沒有可用的 token（" + str(_cred_err or "token 為空") + "）。未發出任何網路請求。",
             study_uuid=study_uuid)
     try:
         source_input, _si_key, _ = source_study_input(source_p)

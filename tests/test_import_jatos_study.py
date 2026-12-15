@@ -127,12 +127,30 @@ def test_other_check_errors_do_not_suggest_adoption(fake, tmp_path):
     assert "adopt_from" not in res["error"] and "收編" not in res["error"]
 
 
-def test_empty_token_is_refused_before_any_request(fake, tmp_path, source, monkeypatch):
-    """Import does not read the credentials file; an empty token must not reach the server."""
+def test_omitted_token_is_resolved_from_the_environment(fake, tmp_path, source, monkeypatch):
+    """csc 2026-12-15: import may resolve the token so that it need not enter the conversation."""
+    monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
     monkeypatch.setenv("JATOS_TOKEN", "from-env")
     res = srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
+    assert res["ok"] is True, res
+    assert "from-env" not in json.dumps(res)
+    last = audit(tmp_path)[-1]
+    assert last["args"]["credential_from"] == "resolved" and "from-env" not in json.dumps(last)
+
+
+def test_no_token_anywhere_is_refused_before_any_request(fake, tmp_path, source, monkeypatch):
+    monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
+    monkeypatch.delenv("JATOS_TOKEN", raising=False)
+    res = srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
     assert res["ok"] is False and fake.log == []
-    assert "token" in res["error"] and "JATOS_CREDENTIALS_FILE" in res["error"]
+    assert "token" in res["error"]
+
+
+def test_resolving_a_token_does_not_open_the_deploy_gate(fake, tmp_path, source, monkeypatch):
+    monkeypatch.delenv("JATOS_ALLOW_DEPLOY", raising=False)
+    monkeypatch.setenv("JATOS_TOKEN", "from-env")
+    res = srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
+    assert res["ok"] is False and fake.log == [] and "JATOS_ALLOW_DEPLOY" in res["error"]
 
 
 # ── gate 3: fresh import and the same-title gate ────────────────────────────
@@ -487,12 +505,13 @@ def test_missing_study_code_yields_null_link_not_a_legacy_one(fake, tmp_path, so
     assert "generalMultiple" not in json.dumps(res)
 
 
-def test_import_does_not_resolve_credentials(fake, tmp_path, source, monkeypatch):
+def test_an_explicit_token_is_used_as_given(fake, tmp_path, source, monkeypatch):
+    """An argument wins over the environment (the rule of the read-only tools)."""
+    monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
     monkeypatch.setenv("JATOS_TOKEN", "jap_from_env")
-    called = []
-    monkeypatch.setattr(srv, "_resolve_jatos_token", lambda *a: called.append(a) or ("x", None))
-    srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
-    assert called == [], "the credential gate and the deploy gate stay independent"
+    res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))
+    assert res["ok"] is True, res
+    assert audit(tmp_path)[-1]["args"]["credential_from"] == "argument"
 
 
 def test_audit_redacts_token(fake, tmp_path, source):
