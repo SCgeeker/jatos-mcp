@@ -99,7 +99,8 @@ From a source checkout, use `"command": "uv", "args": ["run", "--directory", "/p
 | `import_jatos_study` | deploy: new import or in-place update | **yes** (a person must set `JATOS_ALLOW_DEPLOY`) |
 | `check_jatos_study_input`, `check_jatos_study_identity`, `export_jatos_study` | compare study input before import; compare identity (uuid collisions, same title, locked, leftover components); download a study's JATOS export | no |
 | `delete_jatos_study`, `delete_jatos_component` | delete a study or component **with no results** | **yes** (a person must set `JATOS_ALLOW_DELETE`, independent of the deploy gate) |
-| `get_jatos_status`, `list_jatos_studies`, `get_jatos_study_url`, `list_jatos_batches` | connection, studies, participant links, batches | no |
+| `get_jatos_status`, `list_jatos_studies`, `get_jatos_study_url`, `list_jatos_batches` | connection, studies, participant links, batches (with their properties) | no |
+| `get_jatos_study_properties` | read a study's full properties, its components and batches (members as a count only) | no |
 | `list_jatos_results`, `export_jatos_results`, `export_jatos_result_files` | discover results; flatten to CSV; raw data and uploaded files as they are | no |
 
 Deployment accepts only a **converted study source directory**: native exports (lab.js, jsPsych
@@ -168,7 +169,7 @@ restart the MCP client; reconnecting only the server is not enough.
   serves every component at `/publix/<study result>/<component uuid>/start`, so going up one level
   returns 404. `check_jatos_study` warns about this (`JATOS_JS_PARENT_PATH`).
 - Identity checks only see studies the token's user is a member of.
-- **No direct editing of study or batch properties.** Batch properties (worker types, member limits, batchInput and so on) are read-only by policy (design D7); the six online study settings (`endRedirectUrl`, `studyEntryMsg`, comments, linearStudy, allowPreview, groupStudy) are kept on import, and other study properties change only by importing the source `.jas`. Change them in the JATOS web interface. JATOS REST API 1.1.0 does offer PATCH endpoints (`/studies/{id}/properties`, `/batches/{id}`); this is jatos-mcp's own design choice, not a JATOS limitation.
+- **No direct editing of study or batch properties.** Batch properties (worker types, member limits, batchInput and so on) are read-only by policy (design D7); the six online study settings (`endRedirectUrl`, `studyEntryMsg`, comments, linearStudy, allowPreview, groupStudy) are kept on import, and other study properties change only by importing the source `.jas`. They can be read with `get_jatos_study_properties` and `list_jatos_batches`; change them in the JATOS web interface. JATOS REST API 1.1.0 does offer PATCH endpoints (`/studies/{id}/properties`, `/batches/{id}`); this is jatos-mcp's own design choice, not a JATOS limitation.
 - Verified JATOS versions are 3.11.2 (full acceptance) and 3.11.3 (prefix test), both REST API 1.1.0.
 
 ## Documentation

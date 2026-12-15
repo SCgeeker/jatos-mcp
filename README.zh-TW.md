@@ -91,7 +91,8 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
 | `import_jatos_study` | 部署：全新匯入或就地更新 | **是**（須人開 `JATOS_ALLOW_DEPLOY`） |
 | `check_jatos_study_input`、`check_jatos_study_identity`、`export_jatos_study` | 匯入前比對 study input；比對身分（uuid 撞號、同名、鎖定、遺留的 component）；下載 study 的 JATOS 匯出 | 否 |
 | `delete_jatos_study`、`delete_jatos_component` | 刪除**沒有結果**的 study 或 component | **是**（須人開 `JATOS_ALLOW_DELETE`，與部署閘各自獨立） |
-| `get_jatos_status`、`list_jatos_studies`、`get_jatos_study_url`、`list_jatos_batches` | 連線、清單、受試連結、batch | 否 |
+| `get_jatos_status`、`list_jatos_studies`、`get_jatos_study_url`、`list_jatos_batches` | 連線、清單、受試連結、batch（含屬性） | 否 |
+| `get_jatos_study_properties` | 讀取 study 的完整屬性、各 component 與 batch（成員只給人數） | 否 |
 | `list_jatos_results`、`export_jatos_results`、`export_jatos_result_files` | 結果探索；攤平成 CSV；原樣取回資料與上傳檔案 | 否 |
 
 部署只接受**已轉換的 study 來源目錄**：原生匯出（lab.js、jsPsych Builder、OSWeb…）請先用
@@ -148,7 +149,7 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
 - **放在 assets 子資料夾裡的 component 頁面仍要寫 `jatos.js`**，不要寫 `../jatos.js`：JATOS 把每個 component 都放在
   `/publix/<study result>/<component uuid>/start` 提供，往上一層會回 404。`check_jatos_study` 會對這種寫法提出警告（`JATOS_JS_PARENT_PATH`）。
 - 身分檢查只看得到 token 使用者是成員的 study。
-- **不直接編輯 study 與 batch 屬性。** batch 屬性（worker type、人數上限、batchInput 等）依政策唯讀（design D7）；study 的六項線上設定（`endRedirectUrl`、`studyEntryMsg`、comments、linearStudy、allowPreview、groupStudy）在匯入時保留，其他 study 屬性只能經由來源 `.jas` 匯入改變。這些請在 JATOS 網頁上修改。JATOS REST API 1.1.0 其實提供 PATCH 端點（`/studies/{id}/properties`、`/batches/{id}`），這是 jatos-mcp 自己的設計選擇，不是 JATOS 的限制。
+- **不直接編輯 study 與 batch 屬性。** batch 屬性（worker type、人數上限、batchInput 等）依政策唯讀（design D7）；study 的六項線上設定（`endRedirectUrl`、`studyEntryMsg`、comments、linearStudy、allowPreview、groupStudy）在匯入時保留，其他 study 屬性只能經由來源 `.jas` 匯入改變。這些屬性可用 `get_jatos_study_properties` 與 `list_jatos_batches` 讀取；修改請在 JATOS 網頁上進行。JATOS REST API 1.1.0 其實提供 PATCH 端點（`/studies/{id}/properties`、`/batches/{id}`），這是 jatos-mcp 自己的設計選擇，不是 JATOS 的限制。
 - 已驗證的 JATOS 版本是 3.11.2（完整驗收）與 3.11.3（前綴測試），REST API 皆為 1.1.0。
 
 ## 文件

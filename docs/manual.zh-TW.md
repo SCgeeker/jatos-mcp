@@ -82,7 +82,7 @@ Claude Code 也可以用指令註冊：`claude mcp add jatos --scope user -e JAT
 
 `JATOS_ALLOW_DEPLOY` 與 `JATOS_ALLOW_DELETE` 先不要放，需要時再依第 4 節開啟。
 
-設定後重新連線 server（Claude Code 用 `/mcp`），用戶端應列出 15 個工具、2 個 resource、1 個 prompt。
+設定後重新連線 server（Claude Code 用 `/mcp`），用戶端應列出 16 個工具、2 個 resource、1 個 prompt。
 
 ### 2.2 命令列
 
@@ -103,6 +103,7 @@ jatos-cli results --url https://jatos.example.org 1234
 | `check`、`build` | `check_jatos_study`、`build_jatos_study` |
 | `check-identity`、`check-input` | `check_jatos_study_identity`、`check_jatos_study_input` |
 | `status`、`studies`、`url`、`batches` | `get_jatos_status`、`list_jatos_studies`、`get_jatos_study_url`、`list_jatos_batches` |
+| `properties` | `get_jatos_study_properties` |
 | `results`、`export-results`、`export-files`、`export-study` | `list_jatos_results`、`export_jatos_results`、`export_jatos_result_files`、`export_jatos_study` |
 
 ### 2.3 請本機的 AI agent 代為安裝
@@ -327,7 +328,8 @@ id 與 uuid 都要給，而且必須指向伺服器上的同一個對象。結�
 | `get_jatos_status` | `url`、`token` | `api_version`、`token_name`、`token_active`、`study_count` |
 | `list_jatos_studies` | `url`、`token` | study 清單：`id`、`uuid`、`title`、`locked` |
 | `get_jatos_study_url` | `url`、`study_uuid`、`batch_id`、`worker_type` | `run_url`（study code 連結）、`study_code` |
-| `list_jatos_batches` | `url`、`study_uuid_or_id` | 每個 batch 的 `active_worker_types`、`is_default` |
+| `list_jatos_batches` | `url`、`study_uuid_or_id` | 每個 batch 的 `active_worker_types`、`is_default`、人數上限（`maxActiveMembers`、`maxTotalMembers`、`maxTotalWorkers`）、`uuid`、`comments`、`batch_input` |
+| `get_jatos_study_properties` | `url`、`study_uuid_or_id` | `study`（全部 study 屬性，`study_input` 含原文 `raw` 與解析後 `value`）、`components`（依順序，含 `component_input`）、`batches`、`member_count`（不含使用者名稱）；只發一次 GET，不取 study code |
 | `check_jatos_study_identity` | `url`、`source_dir` | `combination`、`collisions`、`advice`、`online_study`、`online_components`、`deployer` |
 | `check_jatos_study_input` | `url`、`source_dir`、`write_back` | `same`、`only_in_source`、`only_on_server`、`changed`、`written_back` |
 | `export_jatos_study` | `url`、`study_uuid_or_id`、`out_path` | `jzip_path`、`bytes` |
@@ -419,7 +421,7 @@ id 與 uuid 都要給，而且必須指向伺服器上的同一個對象。結�
 - **身分比對只看得到 token 使用者是成員的 study。** 別的使用者的 study 撞號時，要到 JATOS 匯入那一步才會發現。
 - **帶網址路徑前綴的伺服器**：用絕對路徑載入 `jatos.js` 的 study 會被拒絕；其餘功能已在 `/lab/` 前綴下實測。
 - **群組 study** 可以打包、部署與取回資料，但沒有在多位受試者同時作答的情況下實測過。
-- **不直接編輯 study 與 batch 屬性。** batch 屬性（worker type、人數上限、batchInput 等）依政策唯讀（design D7）；study 的六項線上設定（`endRedirectUrl`、`studyEntryMsg`、comments、linearStudy、allowPreview、groupStudy）在匯入時保留，其他 study 屬性只能經由來源 `.jas` 匯入改變。這些請在 JATOS 網頁上修改。JATOS REST API 1.1.0 其實提供 PATCH 端點（`/studies/{id}/properties`、`/batches/{id}`），這是 jatos-mcp 自己的設計選擇，不是 JATOS 的限制。
+- **不直接編輯 study 與 batch 屬性。** batch 屬性（worker type、人數上限、batchInput 等）依政策唯讀（design D7）；study 的六項線上設定（`endRedirectUrl`、`studyEntryMsg`、comments、linearStudy、allowPreview、groupStudy）在匯入時保留，其他 study 屬性只能經由來源 `.jas` 匯入改變。這些屬性可用 `get_jatos_study_properties` 與 `list_jatos_batches` 讀取；修改請在 JATOS 網頁上進行。JATOS REST API 1.1.0 其實提供 PATCH 端點（`/studies/{id}/properties`、`/batches/{id}`），這是 jatos-mcp 自己的設計選擇，不是 JATOS 的限制。
 - **靜態檢查不等於執行期驗證**，見 7.2 節。
 
 ## 附錄 A：study 來源目錄

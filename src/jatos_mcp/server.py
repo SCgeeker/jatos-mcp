@@ -279,8 +279,23 @@ def _jatos_batch_list(url: str, token: str, study_id) -> tuple:
             "is_default": i == 0,
             "active_worker_types": types,
             "active_worker_labels": [_JATOS_WORKER_LABELS.get(t, t) for t in types],
+            # add-jatos-properties-read：其餘 batch 屬性（唯讀；編輯在 JATOS 網頁上，design D7）
+            "uuid": b.get("uuid"),
+            "maxActiveMembers": b.get("maxActiveMembers"),
+            "maxTotalMembers": b.get("maxTotalMembers"),
+            "maxTotalWorkers": b.get("maxTotalWorkers"),
+            "comments": b.get("comments"),
+            "batch_input": _parse_input(b.get("batchInput")),
         })
     return out, None
+
+
+def _parse_input(raw):
+    try:
+        from .properties import parse_input
+    except ImportError:  # started as a script (BUG-019)
+        from properties import parse_input
+    return parse_input(raw)
 
 
 def _jatos_worker_type_blocked(url: str, token: str, study_id, batch_id, worker_type):
@@ -471,6 +486,67 @@ def list_jatos_batches(url: str, token: str = "", study_uuid_or_id: str = "") ->
         "batches": batches,
         **jf,
     }
+
+
+@mcp.tool()
+def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str = "") -> dict:
+    """讀取一個 study 的完整屬性：study 本身、每個 component、每個 batch（唯讀）。
+
+    只發 GET：一次 `GET /studies/{id}/properties?withComponentProperties=true&withBatchProperties=true`
+    （另加找 study 用的 `GET /studies/properties`）。不寫入、不取 study code，所以 `run_url` 恆為 null；
+    要受試連結請用 get_jatos_study_url。
+
+    回傳：
+    - `study`：title、description、locked、active、groupStudy、linearStudy、allowPreview、dirName、
+      comments、endRedirectUrl、studyEntryMsg、`study_input`（`raw` 原樣字串＋`value` 解析後的 JSON）。
+      endRedirectUrl 等六項是 import_jatos_study 刻意保留的線上設定，這裡看得到它們目前的值。
+    - `components`：每個的 id、uuid、title、htmlFilePath、active、reloadable、comments、`component_input`。
+    - `batches`：每個的 id、uuid、title、active、is_default、人數上限（maxActiveMembers、
+      maxTotalMembers、maxTotalWorkers）、allowedWorkerTypes、comments、`batch_input`。
+    - `member_count`：study 成員人數。不回使用者名稱（常是電子郵件）。
+
+    編輯這些屬性請在 JATOS 網頁上進行：jatos-mcp 刻意不提供（design D7 與已知限制），
+    雖然 JATOS API 1.1.0 有 PATCH 端點。openspec: add-jatos-properties-read。
+    """
+    import httpx
+
+    url = _jatos_base(url)
+    nulls = {"study_id": None, "study_uuid": None, "run_url": None, "jatos_gui_url": None,
+             "run_url_error": None}
+    token, _cred_err = _resolve_jatos_token(url, token)
+    if _cred_err:
+        return {"ok": False, "error": _cred_err, **nulls}
+    if not str(study_uuid_or_id or "").strip():
+        return {"ok": False, "error": "study_uuid_or_id is required（study 的 id 或 uuid）", **nulls}
+    resolved = _jatos_resolve_study(url, token, study_uuid_or_id, with_run_url=False)
+    jf = {k: resolved.get(k) for k in nulls}
+    if not resolved.get("ok"):
+        return {"ok": False, "error": resolved.get("error", "study not found"), **jf}
+    try:
+        r = httpx.get(
+            f"{url}/jatos/api/v1/studies/{resolved['study_id']}/properties",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            params={"withComponentProperties": "true", "withBatchProperties": "true"},
+            timeout=15,
+        )
+        r.raise_for_status()
+        body = r.json()
+    except Exception as e:
+        return {"ok": False, "error": f"無法讀取 study properties：{_jatos_exc_text(e)}", **jf}
+    try:
+        from .properties import normalize_study_properties
+    except ImportError:  # started as a script (BUG-019)
+        from properties import normalize_study_properties
+    data = body.get("data", body) if isinstance(body, dict) else body
+    try:
+        props = normalize_study_properties(data)
+    except ValueError as e:
+        return {"ok": False, "error": str(e), **jf}
+    s = props["study"]
+    summary = (f"study {s['study_id']}「{s['title']}」：{len(props['components'])} 個 component、"
+               f"{len(props['batches'])} 個 batch")
+    return {"ok": True, "summary": summary, "api_version": body.get("apiVersion")
+            if isinstance(body, dict) else None, **props, **jf}
 
 
 # ── add-jatos-results-export：JATOS results 下載轉 CSV ＋ 發現工具 ＋ prompt ──────────
@@ -2033,9 +2109,17 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
                            files={"study": (jzip_p.name, f, "application/zip")}, timeout=120)
         if r.status_code >= 400:
             # JATOS 真正的原因在 body 裡。失敗時**不得**退回刪除重匯。
-            return {"error": _jatos_http_error(r, "upload failed"), "jzip": result,
+            fail = {"error": _jatos_http_error(r, "upload failed"), "jzip": result,
                     "ok": False, "study_id": None, "study_uuid": study_uuid,
                     "run_url": None, "study_code": None, "jatos_gui_url": None}
+            if r.status_code == 403:
+                # 身分比對只看得到 token 使用者是成員的 study；uuid 若屬於別人的 study，
+                # 只有 JATOS 自己會擋（cortex 實測：官方範例的 uuid 已被他人使用）。
+                fail["hint"] = ("JATOS 以 403 拒絕：常見原因是來源的 study 或 component uuid 已屬於伺服器上"
+                                "您不是成員的 study（check_jatos_study_identity 看不到它）。若這份來源是另一個"
+                                "study（例如官方範例），請以 build_jatos_study(source_dir=..., new_identity=True) "
+                                "換成新身分後再匯入。")
+            return fail
         study_id, study_uuid = _parse_import(r)
 
         # 讀回驗證：保留值本應由 .jas 在匯入時套用；未生效者才以 PATCH 後備。

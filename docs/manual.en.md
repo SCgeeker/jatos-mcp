@@ -92,7 +92,7 @@ Claude Code can also register it with a command:
 Leave out `JATOS_ALLOW_DEPLOY` and `JATOS_ALLOW_DELETE` for now; open them when needed as described in
 section 4.
 
-After configuring, reconnect the server (`/mcp` in Claude Code); the client should list 15 tools,
+After configuring, reconnect the server (`/mcp` in Claude Code); the client should list 16 tools,
 2 resources and 1 prompt.
 
 ### 2.2 Command line
@@ -116,6 +116,7 @@ jatos-cli results --url https://jatos.example.org 1234
 | `check`, `build` | `check_jatos_study`, `build_jatos_study` |
 | `check-identity`, `check-input` | `check_jatos_study_identity`, `check_jatos_study_input` |
 | `status`, `studies`, `url`, `batches` | `get_jatos_status`, `list_jatos_studies`, `get_jatos_study_url`, `list_jatos_batches` |
+| `properties` | `get_jatos_study_properties` |
 | `results`, `export-results`, `export-files`, `export-study` | `list_jatos_results`, `export_jatos_results`, `export_jatos_result_files`, `export_jatos_study` |
 
 ### 2.3 Let an AI agent on your computer install it
@@ -405,7 +406,8 @@ own fields; on failure `ok: false` plus `error`. Tools that act on one study alw
 | `get_jatos_status` | `url`, `token` | `api_version`, `token_name`, `token_active`, `study_count` |
 | `list_jatos_studies` | `url`, `token` | study list: `id`, `uuid`, `title`, `locked` |
 | `get_jatos_study_url` | `url`, `study_uuid`, `batch_id`, `worker_type` | `run_url` (study-code link), `study_code` |
-| `list_jatos_batches` | `url`, `study_uuid_or_id` | each batch's `active_worker_types`, `is_default` |
+| `list_jatos_batches` | `url`, `study_uuid_or_id` | each batch's `active_worker_types`, `is_default`, member limits (`maxActiveMembers`, `maxTotalMembers`, `maxTotalWorkers`), `uuid`, `comments`, `batch_input` |
+| `get_jatos_study_properties` | `url`, `study_uuid_or_id` | `study` (all study properties, `study_input` as `raw` and parsed `value`), `components` (in order, with `component_input`), `batches`, `member_count` (no user names); one GET, no study code |
 | `check_jatos_study_identity` | `url`, `source_dir` | `combination`, `collisions`, `advice`, `online_study`, `online_components`, `deployer` |
 | `check_jatos_study_input` | `url`, `source_dir`, `write_back` | `same`, `only_in_source`, `only_on_server`, `changed`, `written_back` |
 | `export_jatos_study` | `url`, `study_uuid_or_id`, `out_path` | `jzip_path`, `bytes` |
@@ -504,7 +506,7 @@ job of each script toolset.
   function was tested under a `/lab/` prefix.
 - **Group studies** can be packaged, deployed and have their data retrieved, but were not tested with several
   participants taking part at once.
-- **No direct editing of study or batch properties.** Batch properties (worker types, member limits, batchInput and so on) are read-only by policy (design D7); the six online study settings (`endRedirectUrl`, `studyEntryMsg`, comments, linearStudy, allowPreview, groupStudy) are kept on import, and other study properties change only by importing the source `.jas`. Change them in the JATOS web interface. JATOS REST API 1.1.0 does offer PATCH endpoints (`/studies/{id}/properties`, `/batches/{id}`); this is jatos-mcp's own design choice, not a JATOS limitation.
+- **No direct editing of study or batch properties.** Batch properties (worker types, member limits, batchInput and so on) are read-only by policy (design D7); the six online study settings (`endRedirectUrl`, `studyEntryMsg`, comments, linearStudy, allowPreview, groupStudy) are kept on import, and other study properties change only by importing the source `.jas`. They can be read with `get_jatos_study_properties` and `list_jatos_batches`; change them in the JATOS web interface. JATOS REST API 1.1.0 does offer PATCH endpoints (`/studies/{id}/properties`, `/batches/{id}`); this is jatos-mcp's own design choice, not a JATOS limitation.
 - **A static check is not a run-time verification**; see section 7.2.
 
 ## Appendix A: the study source directory

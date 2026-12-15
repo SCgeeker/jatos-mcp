@@ -83,6 +83,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_server(p)
     p.add_argument("study")
 
+    p = sub.add_parser("properties",
+                       help="full properties of a study, its components and batches (read-only)")
+    _add_server(p)
+    p.add_argument("study")
+
     p = sub.add_parser("results", help="what results a study has (counts by state)")
     _add_server(p)
     p.add_argument("study")
@@ -140,6 +145,8 @@ def run(args: argparse.Namespace):
                                         batch_id=args.batch_id, worker_type=args.worker_type)
     if c == "batches":
         return _srv.list_jatos_batches(args.url, args.token, args.study)
+    if c == "properties":
+        return _srv.get_jatos_study_properties(args.url, args.token, args.study)
     if c == "results":
         return _srv.list_jatos_results(args.url, args.token, args.study, batch_id=args.batch_id,
                                        with_run_url=args.with_run_url)

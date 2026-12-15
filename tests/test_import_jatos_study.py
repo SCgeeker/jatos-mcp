@@ -170,6 +170,16 @@ def test_fresh_import_succeeds_and_returns_identity_and_link(fake, tmp_path, sou
     assert events == ["deployed"]
 
 
+def test_403_from_a_study_the_user_cannot_see_hints_at_new_identity(fake, tmp_path, source):
+    # cortex, 2026-12-15: an official example's uuid belonged to someone else's study; the identity
+    # check could not see it, JATOS refused with 403. The result must point at new_identity.
+    fake.fail.add("import403")
+    res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))
+    assert res["ok"] is False and "403" in res["error"]
+    assert "new_identity=True" in res["hint"]
+    assert writes(fake) == ["POST"]
+
+
 def test_fresh_import_puts_build_id_in_online_study_input(fake, tmp_path, source):
     res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))
     si = json.loads(fake.study_by_uuid(STUDY_UUID)["studyInput"])
