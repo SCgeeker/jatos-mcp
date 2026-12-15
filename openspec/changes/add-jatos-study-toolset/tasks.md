@@ -123,7 +123,12 @@
       回應皆帶 study code 連結。「連結在瀏覽器中可開啟並作答」併入 9.3
 - [x] 9.2 再次 `import`（就地更新）：study id、uuid、component 不變（9.5，42 個範例）；
       既有結果不變另以真實資料確認（結果 65／66，sha256 相同）
-- [ ] 9.3 人工作答一次後 `export_jatos_results` 取回該筆資料
+- [x] 9.3 人工作答一次後 `export_jatos_results` 取回該筆資料
+  （2026-12-15，本機 JATOS 3.11.2，12b6b09，由本機驗證討論串以唯讀工具執行並回報：Snake Game 範例
+  （group study，非 OSWeb）人工作答後，`list_jatos_results` 3 筆皆 FINISHED，與 JATOS metadata 相符；
+  `export_jatos_result_files` 取回 1 個 data.txt，另兩筆無資料的 component result 列在
+  `component_results_without_content`；`export_jatos_results` 1 列 98 欄、`unparsed_lines` 0，獨立重新解析
+  結果一致；batch、group 與 batch session 可讀。未做：兩個瀏覽器同時走完全部 component 的多人 group 流程。）
 - [x] 9.4 更新 `jatos-mcp/README.md` 的狀態與用法
 - [x] 9.5 泛化後的 `import_jatos_study` 已在本機 JATOS 3.11.2 實測（2026-12-15，28bc9e7）：jatos.org 46 個官方範例中
       42 個全新匯入與就地更新皆成功；4 個 `.jas` 路徑以 `/` 開頭的 zip 被 adopt 與 JATOS 一致拒絕（HTTP 400）。
