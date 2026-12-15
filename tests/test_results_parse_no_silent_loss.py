@@ -129,7 +129,7 @@ def test_unparsable_lines_are_counted():
 @pytest.mark.parametrize("raw", ["[", "[\n", "]", "[\n]\n", " [ \n"])
 def test_bare_array_shell_is_not_a_bad_line(raw):
     """受試者在第一個 trial 前離開：data.txt 只有 `[`。那是陣列外殼，不是遺失的資料；
-    計成壞行會讓 `unparsed_lines` 等於空 result 數，誇大資料流失（mindprobe 實測）。"""
+    計成壞行會讓 `unparsed_lines` 等於空 result 數，誇大資料流失（真實結果檔實測）。"""
     assert srv._parse_data_txt(raw) == ([], None, 0)
 
 

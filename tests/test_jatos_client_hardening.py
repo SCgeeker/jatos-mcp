@@ -43,18 +43,18 @@ def _allow_deploy(monkeypatch):
 # ═══════════════════════════════════════════════════════════════
 
 @pytest.mark.parametrize("raw", [
-    "https://cortex.jatos.org/",
-    "https://cortex.jatos.org//",
-    "https://cortex.jatos.org/jatos",
-    "https://cortex.jatos.org/jatos/",
+    "https://jatos.example.org/",
+    "https://jatos.example.org//",
+    "https://jatos.example.org/jatos",
+    "https://jatos.example.org/jatos/",
 ])
 def test_base_absorbs_trailing_slash_and_jatos_suffix(raw):
-    assert srv._jatos_base(raw) == "https://cortex.jatos.org"
+    assert srv._jatos_base(raw) == "https://jatos.example.org"
 
 
 def test_base_leaves_correct_url_untouched():
     """零行為改變：既有正確用法正規化後必須與原本完全相同。"""
-    assert srv._jatos_base("https://cortex.jatos.org") == "https://cortex.jatos.org"
+    assert srv._jatos_base("https://jatos.example.org") == "https://jatos.example.org"
     assert srv._jatos_base("http://127.0.0.1:9000") == "http://127.0.0.1:9000"
 
 

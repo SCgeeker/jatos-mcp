@@ -29,7 +29,7 @@ JATOS 對 study 的唯一技術要求是：每個 component 是一份 HTML，並
 
 | 元件 | 版本 | 依據 |
 |---|---|---|
-| JATOS | 3.11.x（本 fork：3.11.3） | `VERSION` |
+| JATOS | 3.11.x（查證依據：3.11.3） | JATOS `v3.11.3` 的 `VERSION` |
 | JATOS REST API | v1.1.0 | `jatos-api.yaml` |
 | JAS（study 屬性檔）schema | `"version": "3"` | jatos.org「JATOS Study Archive (JZIP)」 |
 | Python | 3.10 以上（uv 管理；CI 在 3.10 與 3.13、Windows 與 Linux 上測試） | `mcp` 1.x 的下限 |

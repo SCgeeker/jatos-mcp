@@ -7,7 +7,7 @@
 以真實資料本機驗證：環境變數 `JATOS_MCP_RESULTS_ZIP` 指向一或多個 JATOS results zip
 （以 `os.pathsep` 分隔：Windows 為 `;`，其他為 `:`），本檔依賴封存的測試即改跑那些檔案，
 期望值（列數、result id、worker、state）由封存本身的 metadata.json 與 data.txt 推得。
-**真實受試者資料不得提交進本 repo（公開 fork）**，請放在 repo 之外。
+**真實受試者資料不得提交進本 repo（本 repo 可能公開）**，請放在 repo 之外。
 
 doc-grounded 精修（JATOS_docs Results-Archive-ZIP schema）：
 - zip 資料夾 study_result_<x>/comp[-_]result_<y>/data.txt（hyphen 或 underscore 皆須容忍）；

@@ -1,7 +1,7 @@
 """check_jatos_study: errors vs warnings (openspec: add-jatos-study-toolset, design D3, tasks 5.1/5.2).
 
 Each error and warning has a minimal broken source built in tmp_path.  The rules mirror the
-JATOS 3.11.3 importer in this fork (see study_source.py for file references).
+JATOS 3.11.3 importer, tag v3.11.3 of JATOS/JATOS (see study_source.py for file references).
 """
 import json
 import os
