@@ -62,7 +62,7 @@ class FakeJatos:
                  # pool：檔名清單（大小預設 100 bytes）或 {檔名: 大小}
                  "pool": dict(pool) if isinstance(pool, dict) else {n: 100 for n in pool},
                  # assets：{相對路徑: 大小}；有值時 assets/structure 回這份（任何腳本類型的 study）
-                 "assets": None}
+                 "assets": None, "dirName": None, "batches": []}
         study.update(props)
         for c in (components or []):
             study["components"].append({"id": self._nid(), "uuid": c["uuid"],
@@ -102,13 +102,25 @@ class FakeJatos:
                 return Resp(500, body={"error": "boom"})
             return Resp(body={"apiVersion": "1.1.0",
                               "data": [] if self.hide_from_list else
-                                      [{"id": s["id"], "uuid": s["uuid"], "title": s["title"]}
+                                      [{"id": s["id"], "uuid": s["uuid"], "title": s["title"],
+                                        "locked": s["locked"], "dirName": s.get("dirName"),
+                                        "components": [{"id": c["id"], "uuid": c["uuid"]}
+                                                       for c in s["components"]],
+                                        "batches": [dict(b) for b in s.get("batches", [])]}
                                        for s in self.studies.values()]})
         if path == "/jatos/api/v1/results/metadata":
             if "meta" in self.fail:
                 return Resp(500, body={"error": "boom"})
             suuid = (params or {}).get("studyUuid")
-            rows = [{"studyState": st} for st in self.results.get(suuid, [])]
+            if "meta_shape" in self.fail:
+                return Resp(body={"apiVersion": "1.1.0", "data": [{"studyUuid": suuid}]})
+            # 一筆結果可寫成 state 字串，或 (state, [component id, ...])
+            rows = []
+            for st in self.results.get(suuid, []):
+                state, cids = (st, []) if isinstance(st, str) else st
+                rows.append({"studyState": state,
+                             "componentResults": [{"id": 9000 + i, "componentId": c}
+                                                  for i, c in enumerate(cids)]})
             return Resp(body={"apiVersion": "1.1.0", "data": [{"studyUuid": suuid, "studyResults": rows}]})
         if path == "/jatos/api/v1/admin/token":
             return Resp(body={"data": {"roles": ["USER"]}})
@@ -122,6 +134,7 @@ class FakeJatos:
                 if "props" in self.fail:
                     return Resp(500, body={"error": "boom"})
                 body = {k: s[k] for k in ("id", "uuid", "title", "locked", *STUDY_PROP_KEYS)}
+                body["dirName"] = s.get("dirName")
                 body["components"] = [dict(c) for c in s["components"]]
                 return Resp(body={"apiVersion": "1.1.0", "data": body})
             if tail == "assets/orig.osexp":
@@ -179,6 +192,16 @@ class FakeJatos:
     def delete(self, url, **k):
         path = urlparse(url).path
         self.log.append(("DELETE", path, None, None))
+        if "delete" in self.fail:
+            return Resp(500, body={"error": "boom"})
+        parts = path.strip("/").split("/")
+        if parts[3] == "studies" and len(parts) == 5:
+            if self.studies.pop(int(parts[4]), None) is None:
+                return Resp(404, body={"error": "not found"})
+        elif parts[3] == "components" and len(parts) == 5:
+            cid = int(parts[4])
+            for s in self.studies.values():
+                s["components"] = [c for c in s["components"] if c["id"] != cid]
         return Resp(200, body={"data": "deleted"})
 
     # ── 匯入語意 ───────────────────────────────────────────
@@ -194,7 +217,21 @@ class FakeJatos:
         s = self.study_by_uuid(uuid)
         created = s is None
         if created:
+            # JATOS：component uuid 已屬於別的 study → 403（checkForExistingComponents）
+            for uc in info["componentList"]:
+                for other in self.studies.values():
+                    if any(c["uuid"] == uc.get("uuid") for c in other["components"]):
+                        return Resp(403, body={"message": "An component of the imported study has the "
+                                                          "same UUID as an existing component."})
             s = self.add_study(uuid)
+            # 資產目錄名稱已被使用 → 自動加後綴（findNonExistingStudyAssetsDirName）
+            taken = {o.get("dirName") for o in self.studies.values() if o is not s}
+            name, n = base, 2
+            while name in taken:
+                name, n = f"{base}_{n}", n + 1
+            s["dirName"] = name
+            s["batches"] = [{"id": self._nid(), "uuid": b.get("uuid")}
+                            for b in info.get("batchList") or [] if isinstance(b, dict)]
         # study 屬性全部改寫為 jzip 值
         s["title"] = info.get("title")
         s["description"] = info.get("description")

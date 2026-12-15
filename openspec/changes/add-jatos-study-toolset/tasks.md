@@ -85,6 +85,18 @@
 - [x] 8.2 CLI 與 MCP 共用同一組函式，不各寫一份
 - [x] 8.3 `results`／`export-results` 預設不取 study code（取碼會建立 StudyLink）；`--with-run-url` 才取
 
+## 8b. 驗收衝突的處理（design D12、D13；csc 2026-12-15 裁定全部採納）
+- [x] 8b.1 `identity.py`：`identity_report`（四種組合、撞號、同名、目錄名稱）、`online_component_report`、`deployer_signal`
+- [x] 8b.2 `check_jatos_study_identity`（唯讀）；CLI `check-identity`
+- [x] 8b.3 `import_jatos_study` pre-flight：component／batch uuid 撞號拒絕、標題不同與部署者提示、`online_dir_name`
+- [x] 8b.4 `build_jatos_study(new_identity=True)`（含首次收編）；CLI `build --new-identity`
+- [x] 8b.5 路徑前綴＋`/assets/javascripts/jatos.js` 於匯入前拒絕
+- [x] 8b.6 收編：`/` 開頭的壓縮檔路徑、物件形式的 input、通用目錄名稱提示；`list_jatos_studies` 帶 `locked`
+- [x] 8b.7 `delete_jatos_study`、`delete_jatos_component`：`JATOS_ALLOW_DELETE` 閘、零結果、fail closed、稽核
+- [ ] 8b.8 本機 JATOS 實測：Dot Density／Binocular Rivalry 三種撞號、只換 study uuid 時的 403、
+      batch uuid 重複的實際影響、四個 `/` 路徑範例的收編、刪除 302／303 與一個無結果的測試 study
+      （刪除需要人開 `JATOS_ALLOW_DELETE`）
+
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
 - [ ] 9.1 四個官方範例：`check` 零錯誤 → `build` → `import`（全新）→ 受試連結可開啟
 - [ ] 9.2 其中一個改動後再次 `import`（就地更新）：study id、連結、既有結果不變

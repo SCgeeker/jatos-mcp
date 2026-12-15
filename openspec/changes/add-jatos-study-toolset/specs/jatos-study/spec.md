@@ -443,7 +443,7 @@ link is then the one of the batch the results were filtered by.
 
 The command-line entry SHALL expose packaging, checking, read-only server queries and result retrieval
 through the same functions as the MCP tools, and SHALL NOT provide any command that imports, updates or
-deletes a study on a JATOS server.
+deletes a study or a component on a JATOS server.
 
 The deployment gate is hard on the MCP server because `JATOS_ALLOW_DEPLOY` comes from the environment the
 host started the server with. On a command line, whoever has a shell sets the variable on the same line,
@@ -468,3 +468,97 @@ changing that state from outside changes an experiment while participants are in
 - WHEN a source directory with `groupStudy: true` is imported
 - THEN the import SHALL succeed under the same gates as any other study
 - AND the tool list SHALL contain no tool that writes a batch or session
+
+### Requirement: Identity is compared with the server before an import
+
+`check_jatos_study_identity` SHALL compare a study source's study uuid, component uuids, batch uuids, title
+and assets directory name with the studies the token's user can see, using GET requests only and requesting
+no study code. It SHALL report one of four combinations (`update`, `update_title_differs`, `new`,
+`new_same_title`), every component or batch uuid that belongs to another study, and, when the study is
+online, its locked state, each online component with its result count, and whether the last deployment
+appears to have been made by this toolset.
+
+`import_jatos_study` SHALL run the same comparison in its pre-flight and SHALL refuse, before any write
+request: a component uuid that belongs to another study; and, when the study is not yet on the server, a
+batch uuid that belongs to another study.
+
+JATOS treats the three uuids differently: a known study uuid means overwrite, a component uuid of another
+study is refused with 403 after the upload, and a batch uuid is not checked at all. Native exporters do the
+opposite and change uuids on every export. One report covers both directions.
+
+#### Scenario: A component of another study stops the import before the upload
+
+- WHEN the source's study uuid is not on the server but one of its component uuids belongs to another study
+- THEN `import_jatos_study` SHALL refuse without any write request and name that study's id and title
+
+#### Scenario: Reading identity leaves nothing behind
+
+- WHEN `check_jatos_study_identity` is called
+- THEN only GET requests SHALL be sent and none to the `studyCodes` endpoint
+
+### Requirement: A new identity is made only on request and written to the source
+
+`build_jatos_study` with `new_identity` SHALL replace the study uuid, every component uuid and every batch
+uuid in the source's study file, keep the previous file in `<source>.identity-backup/`, return the old and
+new values, and then package. It SHALL refuse a source with check errors, SHALL NOT be combined with
+`seed_from`, and with `adopt_from` SHALL apply to the first adoption only. Packaging without `new_identity`
+SHALL never change a uuid.
+
+This is the rule adoption already follows for a missing uuid: identity is created once and fixed in the
+source. The result is a new study with no connection to the results, links or batches of the old one.
+
+#### Scenario: The renewed identity is stable
+
+- WHEN a source was packaged with `new_identity` and is packaged again without it
+- THEN both packages SHALL carry the same study uuid and the same sha256
+
+### Requirement: An absolute library path is refused on a server with a path prefix
+
+When the target server URL has a path prefix and an asset loads the JATOS library by
+`/assets/javascripts/jatos.js`, `import_jatos_study` SHALL refuse before any network request and name the
+files. Without a prefix that path SHALL NOT be refused.
+
+#### Scenario: Prefix and absolute path
+
+- WHEN the URL is `https://example.org/lab` and `index.html` loads `/assets/javascripts/jatos.js`
+- THEN the import SHALL be refused with no request sent
+
+### Requirement: Adoption normalises what JATOS or packaging would reject
+
+Adoption SHALL take archive entry names that start with `/` as relative paths and say so, while still
+refusing an entry that would be written outside the archive. It SHALL rewrite a study or component input
+stored as a JSON object or array as the equivalent JSON text and report it. The import response SHALL carry
+the assets directory name the server actually uses.
+
+#### Scenario: A leading slash
+
+- WHEN an export archive holds `/study.jas` and `/minimal/index.html`
+- THEN adoption SHALL succeed and packages built from the source SHALL contain no entry starting with `/`
+
+### Requirement: Only a study or component without results can be deleted
+
+`delete_jatos_study` and `delete_jatos_component` SHALL delete only when the server reports zero results for
+the target, read immediately before the DELETE: zero study results in any state and batch for a study, zero
+component results for a component. They SHALL refuse when the count cannot be read or understood, when the
+study is locked, when the human-opened capability gate `JATOS_ALLOW_DELETE` is closed, and when the given id
+and uuid do not name the same object on the server. An active component SHALL additionally need
+`confirm_active`. Every deletion and refusal SHALL be audited. `import_jatos_study` SHALL NOT issue a DELETE.
+
+Owner's ruling, 2026-12-15: the principle is no longer "never delete" but "delete only what has no results".
+`JATOS_ALLOW_DELETE` is separate from `JATOS_ALLOW_DEPLOY`; neither opens the other, and an agent opens
+neither.
+
+#### Scenario: One result is enough to refuse
+
+- WHEN a study has one study result in state `PRE`
+- THEN `delete_jatos_study` SHALL refuse and send no DELETE
+
+#### Scenario: An unreadable count refuses
+
+- WHEN the result metadata request fails or lacks the result list
+- THEN the delete tools SHALL refuse and send no DELETE
+
+#### Scenario: The deployment gate does not open deletion
+
+- WHEN `JATOS_ALLOW_DEPLOY` is `1` and `JATOS_ALLOW_DELETE` is unset
+- THEN the delete tools SHALL refuse without any request

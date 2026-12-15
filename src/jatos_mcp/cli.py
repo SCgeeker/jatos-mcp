@@ -11,8 +11,10 @@
 server's deployment gate is hard because ``JATOS_ALLOW_DEPLOY`` is read from the environment
 the host started the server with, which an agent cannot change.  A command line has no such
 property: whoever has a shell can set the variable on the same line.  Deployment therefore
-goes through the MCP tool ``import_jatos_study`` only.  ``check-input --write-back`` and
-``build --adopt-from`` write local files; nothing here changes a JATOS server.
+goes through the MCP tool ``import_jatos_study`` only.  For the same reason there is no delete
+command: ``delete_jatos_study`` / ``delete_jatos_component`` are MCP tools behind
+``JATOS_ALLOW_DELETE``.  ``check-input --write-back``, ``build --adopt-from`` and
+``build --new-identity`` write local files; nothing here changes a JATOS server.
 
 Every command prints one JSON document on stdout.  Exit status: 0 when the result is ok,
 1 when it reports an error, 2 on a usage error.  Credentials are resolved as in the MCP tools
@@ -56,6 +58,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed-from", default="", help="the study's JATOS export, for the first adoption of an online study")
     p.add_argument("--study-title", default="", help="title when the source is created from a folder without .jas")
     p.add_argument("--component-map", default="", help="JSON list: per export component, source index or null")
+    p.add_argument("--new-identity", action="store_true",
+                   help="write NEW study, component and batch uuids into the source first "
+                        "(only for a source that is really a different study)")
+
+    p = sub.add_parser("check-identity",
+                       help="compare a source's uuids, title and directory name with the server (read-only)")
+    _add_server(p)
+    p.add_argument("source_dir")
 
     p = sub.add_parser("status", help="connection and token check")
     _add_server(p)
@@ -118,7 +128,9 @@ def run(args: argparse.Namespace):
         cmap = json.loads(args.component_map) if args.component_map else None
         return _srv.build_jatos_study(args.source_dir, args.out, adopt_from=args.adopt_from,
                                       component_map=cmap, study_title=args.study_title,
-                                      seed_from=args.seed_from)
+                                      seed_from=args.seed_from, new_identity=args.new_identity)
+    if c == "check-identity":
+        return _srv.check_jatos_study_identity(args.url, args.token, args.source_dir)
     if c == "status":
         return _srv.get_jatos_status(args.url, args.token)
     if c == "studies":

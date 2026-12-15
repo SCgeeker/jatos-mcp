@@ -17,12 +17,16 @@ uv run python src/jatos_mcp/cli.py --help        # 命令列（不含部署）
 |---|---|---|
 | `check_jatos_study`、`build_jatos_study` | 靜態檢查；打包（可收編原生匯出） | 否 |
 | `import_jatos_study` | 部署：全新匯入或就地更新 | **是**（須人開 `JATOS_ALLOW_DEPLOY`） |
-| `check_jatos_study_input`、`export_jatos_study` | 匯入前比對 study input；下載 study 的 JATOS 匯出 | 否 |
+| `check_jatos_study_input`、`check_jatos_study_identity`、`export_jatos_study` | 匯入前比對 study input；比對身分（uuid 撞號、同名、鎖定、遺留的 component）；下載 study 的 JATOS 匯出 | 否 |
+| `delete_jatos_study`、`delete_jatos_component` | 刪除**沒有結果**的 study 或 component | **是**（須人開 `JATOS_ALLOW_DELETE`，與部署閘各自獨立） |
 | `get_jatos_status`、`list_jatos_studies`、`get_jatos_study_url`、`list_jatos_batches` | 連線、清單、受試連結、batch | 否 |
 | `list_jatos_results`、`export_jatos_results`、`export_jatos_result_files` | 結果探索；攤平成 CSV；原樣取回資料與上傳檔案 | 否 |
 
 部署只接受**已轉換的 study 來源目錄**：原生匯出（lab.js、jsPsych Builder、OSWeb…）請先用
-`build_jatos_study(adopt_from=…)` 收編，否則會被拒絕。命令列沒有部署指令，是刻意的（design D6）。
+`build_jatos_study(adopt_from=…)` 收編，否則會被拒絕。命令列沒有部署與刪除指令，是刻意的（design D6）。
+
+來源的 uuid 若與伺服器上**另一個** study 撞號（複製來的來源、拿範例當起點），匯入會在上傳前被拒絕；
+以 `build_jatos_study(new_identity=True)` 給來源新的身分。刪除只限沒有結果的對象，有一筆結果就拒絕（design D12、D13）。
 
 本目錄存放在 JATOS 原始碼 fork 的 `claude/project-thread-p6nmbp` 分支上，
 與 JATOS 本體（Scala／Java，sbt 建置）**互不相依**：不進 `build.sbt`、不改 `app/`、`modules/`、`conf/`。

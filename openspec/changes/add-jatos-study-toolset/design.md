@@ -103,7 +103,8 @@ JATOS 自己的絕對路徑 `/assets/javascripts/jatos.js`（OSWeb 匯出；規�
 
 - 部署閘 `JATOS_ALLOW_DEPLOY`（server 啟動時讀取，只能由人開）。
 - 覆蓋閘：明示 `overwrite_study_id` 且須與伺服器上同 uuid 的 study id 相符。
-- 就地更新，永不 DELETE；不使用 `keepProperties`／`keepAssets`。
+- 就地更新，**更新過程**永不 DELETE；不使用 `keepProperties`／`keepAssets`。
+  （獨立的刪除工具只刪沒有結果的 study 或 component，見 D13。）
 - 線上設定（`endRedirectUrl`、`studyEntryMsg`、component `reloadable` 等）寫進 `.jas` 由 JATOS 匯入時套用。
 - 內容量級再確認 `confirm_content_change`；鎖定的 study 在 pre-flight 拒絕。
 - URL 正規化、錯誤 body 透傳、稽核紀錄、憑證不進任何輸出。
@@ -210,4 +211,53 @@ JATOS 1.1.0 可經 REST 完整讀寫 batch 與 session；不提供寫入工具�
   build_id 只由來源決定，不隨目標伺服器上的設定而變；來源檔不被匯入修改。
 - 量級指標改為與類型無關的三項（標題、active component 數、assets 總大小，後者讀
   `GET /studies/{id}/assets/structure?flatten=true`）；線上 `jatos_mcp_build_id` 與本地相同時視為相同、不比。
+
+## D12 身分對照：兩個方向併成一份報告（2026-12-15，csc 裁定採納）
+
+來源：本機驗收（46 個官方範例）與「D1／D3／D5 對照原生工具」評估的交互參照。
+文件：https://claude.ai/artifact/AgrsL2W3AYRjPso7Xzj3Xj
+
+JATOS 匯入時對三種 uuid 的處理不一致（`ImportExportService`、資料模型）：
+study uuid 相同＝同一個 study，直接覆蓋；component uuid 屬於別的 study＝上傳後 403
+（`checkForExistingComponents`）；batch uuid 沒有唯一限制，重複時靜默接受。
+原生匯出器的問題方向相反（同一個 study 每次匯出換 uuid，D1）。兩者併成四種組合：
+
+| | 伺服器上有相同 uuid | 沒有 |
+|---|---|---|
+| 其實是同一個 study | `update`：就地更新 | `new_same_title`：原生重匯出，改用收編＋`seed_from` |
+| 其實是不同 study | `update_title_differs` 或 component／batch 撞號：換新身分 | `new`：全新匯入 |
+
+- **A2** `check_jatos_study_identity`（唯讀，只發 GET、不取碼）回報組合、撞號、同名 study、資產目錄名稱是否
+  已被使用；study 在線上時另回報鎖定狀態、每個線上 component 的結果筆數與處置建議、部署者訊號。
+  邏輯在 `identity.py`（純函式），匯入的 pre-flight 用同一份。只比對該 token 使用者可見的 study。
+- **A1** `import_jatos_study` 在上傳前拒絕：component uuid 屬於別的 study（任何情況）；
+  batch uuid 屬於別的 study（僅全新匯入；就地更新不動線上 batch）。標題不同的覆蓋在拒絕訊息中指出可能是共用 uuid。
+- **A3** `build_jatos_study(new_identity=True)`：把來源 `.jas` 的 study、component、batch uuid 全部換新並**寫回來源**
+  （舊 `.jas` 留在 `<source>.identity-backup/`）。這是收編「缺 uuid 時產生一次並寫回來源」既有規則的延伸，
+  不是 D2 的例外：仍然只在明確要求時產生、產生後固定、從不只寫進產出的 jzip。
+  可與 `adopt_from` 併用於首次收編；不可與 `seed_from` 併用（種子的用途正是沿用線上身分）。
+- **G** 部署者訊號：線上 study input 沒有 `jatos_mcp_build_id`，或線上有來源沒有的啟用中 component 時，
+  報告與匯入訊息標示「上次部署可能不是出自本工具」。只是提示，不是閘（第一次由本工具部署前本來就沒有 build id）。
+- **H** 目標伺服器網址帶路徑前綴（`jatos.urlBasePath`）而資產以 `/assets/javascripts/jatos.js` 載入函式庫時，
+  於任何網路請求前拒絕（D3 評估已建議，此前未實作）。
+- **B／E／F** 收編時：項目名稱以 `/` 開頭的壓縮檔視為相對路徑（JATOS 自己會以 400 拒收；`..` 與磁碟代號照舊拒絕）；
+  物件形式的 study／component input 轉成等價 JSON 文字（之後照 D5 處理）；通用的資產目錄名稱給提示。
+  匯入回應帶 `online_dir_name`（名稱已被使用時 JATOS 會自動加後綴）。
+- **C** `list_jatos_studies` 帶 `locked`。
+
+未實測（僅依原始碼）：component 撞號的 403；batch uuid 重複對既有 study 的實際影響。
+
+## D13 刪除原則：只刪沒有結果的 study 或 component（2026-12-15，csc 裁定）
+
+原則由「永不 DELETE」調整為「只刪沒有結果的 study 或 component」。更新仍是就地更新，從不先刪再匯。
+
+- 工具 `delete_jatos_study`、`delete_jatos_component`（動詞清單加入 `delete`）。CLI 不提供刪除指令（理由同 D6）。
+- 獨立的人開能力閘 `JATOS_ALLOW_DELETE`，與 `JATOS_ALLOW_DEPLOY` 互不代替；agent 不得自行開啟。
+- 明示目標且須互相印證：study 要 `study_id`＋`study_uuid`；component 要 `study_id`＋`component_id`＋`component_uuid`。
+- 「沒有結果」在 DELETE 前一刻由伺服器讀取：study＝零筆 study result（任何狀態、任何 batch）；
+  component＝零筆 component result。**讀不到或讀不懂就拒絕**（fail closed）。
+- 鎖定的 study（及其 component）拒絕；啟用中的 component 另需 `confirm_active=True`。
+- 每次刪除與拒絕都寫稽核；刪除後讀回確認已不存在。
+- 已知限制：筆數檢查與 DELETE 之間開始作答的受試者看不到，所以不要刪連結仍在流通的 study。
+- batch 與 batch session 仍無任何寫入或刪除工具（D7 不變）。
 

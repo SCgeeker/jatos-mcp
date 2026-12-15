@@ -63,9 +63,11 @@ from pathlib import Path
 
 try:
     from .check import check_source
+    from .identity import NEW_IDENTITY_NOTE, renew_jas_identity
     from .study_source import COMPONENT_INPUT_KEYS, StudySource, load_source
 except ImportError:  # started as a script: no parent package (BUG-019)
     from check import check_source  # type: ignore[no-redef]
+    from identity import NEW_IDENTITY_NOTE, renew_jas_identity  # type: ignore[no-redef]
     from study_source import COMPONENT_INPUT_KEYS, StudySource, load_source  # type: ignore[no-redef]
 
 
@@ -81,8 +83,14 @@ def _new_uuid() -> str:
     return str(_uuid.uuid4())
 
 
-def _unpack_export(export_path: Path, work: Path, name: str = "export") -> Path:
-    """A .jzip / .zip is unpacked into ``work``; a directory is used as is."""
+def _unpack_export(export_path: Path, work: Path, name: str = "export",
+                   notes: list | None = None) -> Path:
+    """A .jzip / .zip is unpacked into ``work``; a directory is used as is.
+
+    Entry names that start with "/" are taken as relative (some archives, four official JATOS
+    examples among them, are written that way and JATOS itself rejects them with 400).  An
+    entry that would still land outside the archive ("..", a drive letter) is refused.
+    """
     if export_path.is_dir():
         return export_path
     if not export_path.is_file():
@@ -92,16 +100,60 @@ def _unpack_export(export_path: Path, work: Path, name: str = "export") -> Path:
     dest = work / name
     dest.mkdir()
     base = dest.resolve()
+    stripped = 0
     with zipfile.ZipFile(export_path) as zf:
         for info in zf.infolist():
-            target = (dest / info.filename).resolve()
+            rel = info.filename.replace("\\", "/")
+            clean = rel.lstrip("/")
+            if clean != rel:
+                stripped += 1
+            parts = [p for p in clean.split("/") if p not in ("", ".")]
+            target = dest.joinpath(*parts).resolve() if parts else base
             try:
                 target.relative_to(base)
             except ValueError:
+                target = None
+            if target is None or ".." in parts or any(":" in p for p in parts[:1]):
                 raise AdoptRefused(f"{export_path.name} contains an entry outside the archive: "
-                                   f"{info.filename!r}") from None
-        zf.extractall(dest)
+                                   f"{info.filename!r}")
+            if not parts:
+                continue
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info) as fsrc, open(target, "wb") as fdst:
+                shutil.copyfileobj(fsrc, fdst)
+    if stripped and notes is not None:
+        notes.append(f"{export_path.name}: {stripped} entry name(s) started with '/' and were taken as "
+                     "relative paths. JATOS rejects such an archive (HTTP 400); the adopted source "
+                     "and the packages built from it are clean.")
     return dest
+
+
+#: Directory names so common that two studies on one server easily share them.
+GENERIC_DIR_NAMES = ("study", "experiment", "assets", "html", "www", "dist", "build")
+
+
+def _text_inputs(jas: dict) -> list[str]:
+    """Turn a study / component input stored as a JSON object or array into JSON text (lossless).
+
+    Old study files hold the input as an object; JATOS and build_id handling expect text.
+    """
+    changed = []
+
+    def fix(obj: dict, keys: tuple, label: str) -> None:
+        for k in keys:
+            if isinstance(obj.get(k), (dict, list)):
+                obj[k] = json.dumps(obj[k], ensure_ascii=False)
+                changed.append(f"{label} {k}")
+
+    data = jas["data"]
+    fix(data, ("studyInput", "jsonData"), "study")
+    for c in data.get("componentList") or []:
+        if isinstance(c, dict):
+            fix(c, COMPONENT_INPUT_KEYS, f"component '{c.get('title')}'")
+    return changed
 
 
 def _export_jas_and_assets(export_dir: Path) -> tuple[dict | None, Path]:
@@ -277,12 +329,17 @@ def _load_seed(seed_path: Path, work: Path) -> StudySource:
 
 def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
                       component_map: list | None = None, components: list[dict] | None = None,
-                      study_title: str = "", seed_from: str | Path | None = None) -> dict:
+                      study_title: str = "", seed_from: str | Path | None = None,
+                      new_identity: bool = False) -> dict:
     """Merge a native export into ``source_dir`` (creating it on first use).  Raises AdoptRefused.
 
     ``seed_from``: on the first adoption only, the JATOS export of the study as it is online.
     The source then starts as that export (online study uuid, component uuids, study input,
     batches) and the native export is merged into it like any later adoption.
+
+    ``new_identity``: on the first adoption only and never with ``seed_from``: the study,
+    component and batch uuids of the export are replaced by new ones, for an export that is
+    used as the starting point of a different study (its uuids may be in use already).
     """
     source = Path(source_dir)
     export_path = Path(export_path)
@@ -309,12 +366,18 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
 
     with tempfile.TemporaryDirectory(prefix="jatos-mcp-adopt-") as tmp:
         work = Path(tmp)
-        export_dir = _unpack_export(export_path, work)
-        exp_jas, export_assets = _export_jas_and_assets(export_dir)
-
         report: dict = {"first_time": first_time, "identity_created": [], "seeded_from": None,
                         "notes": []}
+        export_dir = _unpack_export(export_path, work, notes=report["notes"])
+        exp_jas, export_assets = _export_jas_and_assets(export_dir)
         base = existing
+        if new_identity and seed_from:
+            raise AdoptRefused("new_identity cannot be combined with seed_from: a seed exists to keep "
+                               "the online identity.")
+        if new_identity and not first_time:
+            raise AdoptRefused("new_identity with adopt_from only applies when the source is created. "
+                               "To renew an existing source's identity call build_jatos_study("
+                               "new_identity=True) without adopt_from.")
         if seed_from:
             if not first_time:
                 raise AdoptRefused("seed_from only applies when the source is created; this source "
@@ -342,6 +405,9 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
             else:
                 jas = _jas_from_assets(export_assets, components, study_title)
             report["identity_created"] = _fill_identity(jas)
+            if new_identity:
+                report["identity_renewed"] = renew_jas_identity(jas)
+                report["notes"].append(NEW_IDENTITY_NOTE)
             jas_name = "study.jas"
             report["pairing"] = [{"export_title": c.get("title"), "source_index": None,
                                   "uuid": c.get("uuid"), "new": True}
@@ -357,7 +423,17 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
             # a source made before identity was required (e.g. an old OSWeb export) gets it now, once
             report["identity_created"] = _fill_identity(jas)
             jas_name = base.jas_path.name
+        converted = _text_inputs(jas)
+        if converted:
+            report["inputs_converted_to_text"] = converted
+            report["notes"].append("Stored as a JSON object or array and rewritten as the equivalent "
+                                   "JSON text: " + ", ".join(converted) + ".")
         dir_name = jas["data"]["dirName"]
+        if first_time and isinstance(dir_name, str) and dir_name.lower() in GENERIC_DIR_NAMES:
+            report["notes"].append(
+                f"The assets directory name {dir_name!r} is generic. If another study on the server "
+                "uses it, JATOS adds a suffix on import (e.g. _2). For a recognisable name, change "
+                "dirName in the .jas and rename the directory before the first import.")
         for entry, comp in zip(report["pairing"], jas["data"]["componentList"]):
             entry["uuid"] = comp["uuid"]
 

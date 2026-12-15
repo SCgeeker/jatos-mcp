@@ -45,10 +45,12 @@ from pathlib import Path
 try:
     from .adopt import AdoptRefused, adopt_into_source
     from .check import check_source
+    from .identity import IdentityRefused, renew_source_identity
     from .study_source import BUILD_ID_KEY, STUDY_INPUT_KEYS, StudySource, iter_asset_files, load_source
 except ImportError:  # started as a script: no parent package (BUG-019)
     from adopt import AdoptRefused, adopt_into_source  # type: ignore[no-redef]
     from check import check_source  # type: ignore[no-redef]
+    from identity import IdentityRefused, renew_source_identity  # type: ignore[no-redef]
     from study_source import (  # type: ignore[no-redef]
         BUILD_ID_KEY, STUDY_INPUT_KEYS, StudySource, iter_asset_files, load_source,
     )
@@ -219,7 +221,8 @@ def build_source(src: StudySource, out_path: str | Path | None = None,
 
 def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
                       component_map: list | None = None, components: list[dict] | None = None,
-                      study_title: str = "", seed_from: str = "") -> dict:
+                      study_title: str = "", seed_from: str = "",
+                      new_identity: bool = False) -> dict:
     """Package a study source directory into a deterministic .jzip.  Never raises.
 
     With ``adopt_from`` (a native export: .jzip or folder), the export is first merged into
@@ -227,28 +230,46 @@ def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
     source is created on first use (from ``seed_from``, the study's JATOS export, when the study
     is already online).  ``component_map``, ``components``, ``study_title`` and ``seed_from``
     only apply to adoption.
+
+    ``new_identity`` replaces the study, component and batch uuids in the SOURCE with new ones
+    before packaging (previous .jas kept in ``<source>.identity-backup/``): only on explicit
+    request, for a source that is really a different study than the one its uuids belong to.
+    With ``adopt_from`` it applies to the first adoption only.
     """
     adopted = None
+    renewed = None
     try:
         if adopt_from:
             adopted = adopt_into_source(source_dir, adopt_from, component_map=component_map,
                                         components=components, study_title=study_title,
-                                        seed_from=seed_from or None)
+                                        seed_from=seed_from or None, new_identity=new_identity)
         elif component_map is not None or components or study_title or seed_from:
             raise BuildRefused("component_map, components, study_title and seed_from only apply with "
                                "adopt_from.")
+        elif new_identity:
+            report = check_source(load_source(source_dir))
+            if not report["ok"]:
+                raise BuildRefused("The identity was not renewed because the source has errors: "
+                                   + "; ".join(e["message"] for e in report["errors"]))
+            renewed = renew_source_identity(source_dir)
         result = build_source(load_source(source_dir), out_path or None)
-    except (BuildRefused, AdoptRefused) as exc:
+    except (BuildRefused, AdoptRefused, IdentityRefused) as exc:
         out = {"ok": False, "error": str(exc)}
         if adopted is not None:
             out["adopt"] = adopted
+        if renewed is not None:
+            out["identity"] = renewed
         return out
     except Exception as exc:  # never throw out of a tool handler
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
     if adopted is not None:
         result["adopt"] = adopted
+    if renewed is not None:
+        result["identity"] = renewed
     result["summary"] = (f"{result['study_title']}: built {Path(result['jzip_path']).name} "
                          f"(build_id {result['build_id']}, {result['asset_files']} asset files, "
                          f"{len(result['warnings'])} warnings)"
-                         + (f"; adopted {Path(adopt_from).name} into the source" if adopted else ""))
+                         + (f"; adopted {Path(adopt_from).name} into the source" if adopted else "")
+                         + ("; NEW IDENTITY written to the source" if renewed
+                            or (adopted or {}).get("identity_renewed") else ""))
     return result

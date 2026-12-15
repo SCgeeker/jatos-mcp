@@ -38,7 +38,8 @@ JATOS 對 study 的唯一技術要求是：每個 component 是一份 HTML，並
 
 ## 沿用的慣例（來源：`opensesame-osweb-mcp/openspec/specs/mcp-interface`）
 
-- Tool 命名 `<verb>_<noun>`，動詞限 `open`、`list`、`get`、`set`、`save`、`build`、`run`、`check`、`import`、`export`。
+- Tool 命名 `<verb>_<noun>`，動詞限 `open`、`list`、`get`、`set`、`save`、`build`、`run`、`check`、`import`、`export`、`delete`。
+  `delete` 於 2026-12-15 依擁有者裁定加入，只用於「沒有結果的 study 或 component」（design D13）。
 - 成功回應 `{content:[{type:"text",text}], data:{}}`；錯誤回應 `{isError:true, content:[…]}`，handler 不 throw。
 - JATOS 工具回應必含 `ok`、`study_id`、`study_uuid`、`run_url`、`jatos_gui_url`。
 - 端點的缺席不得當作閘門；以單複數外推端點是錯的，一律查 `jatos-api.yaml` ＋ `gui.routes`。

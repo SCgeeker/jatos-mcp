@@ -67,7 +67,7 @@ def get_jatos_status(url: str, token: str = "") -> dict:
 
 @mcp.tool()
 def list_jatos_studies(url: str, token: str = "") -> list[dict]:
-    """列出 JATOS 上所有 study 的 id、uuid、title。"""
+    """列出 JATOS 上所有 study 的 id、uuid、title 與 locked（鎖定的 study 不能更新或刪除，須由人解鎖）。"""
     import httpx
     url = _jatos_base(url)  # harden-jatos-client：尾斜線／/jatos 後綴由工具吸收
 
@@ -82,7 +82,8 @@ def list_jatos_studies(url: str, token: str = "") -> list[dict]:
                       headers=headers, timeout=10)
         r.raise_for_status()
         return [
-            {"id": s.get("id"), "uuid": s.get("uuid"), "title": s.get("title")}
+            {"id": s.get("id"), "uuid": s.get("uuid"), "title": s.get("title"),
+             "locked": s.get("locked")}
             for s in r.json().get("data", [])
         ]
     except Exception as e:
@@ -938,7 +939,7 @@ def check_jatos_study(source_dir: str) -> dict:
 def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
                       component_map: list[int | None] | None = None,
                       components: list[dict] | None = None, study_title: str = "",
-                      seed_from: str = "") -> dict:
+                      seed_from: str = "", new_identity: bool = False) -> dict:
     """Package a study source directory into a .jzip, deterministically.
 
     source_dir: one .jas + the assets directory. out_path: where to write the .jzip
@@ -967,13 +968,25 @@ def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
     JATOS export (.jzip from export_jatos_study). The source then starts with the online study
     uuid, component uuids, study input and batches; without it the first import adds new
     components and turns the online ones inactive (seen on JATOS 3.11.2).
+    An archive whose entry names start with "/" (JATOS rejects those) is adopted with the names
+    taken as relative; a study or component input stored as a JSON object is rewritten as text.
+
+    new_identity: ONLY when the source is really a DIFFERENT study than the one its uuids belong
+    to (a copied source, an example used as a starting point; check_jatos_study_identity reports
+    such collisions). Replaces the study uuid, every component uuid and every batch uuid in the
+    source .jas with new ones (previous .jas kept in <source_dir>.identity-backup/), then
+    packages. The result is a NEW study with no connection to the old one's results, links or
+    batches. Without adopt_from it renews an existing source; with adopt_from it applies to the
+    first adoption only; never with seed_from. Do not use it to "fix" a refused update of the
+    same study.
     """
     try:
         from .build import build_jatos_study as _build
     except ImportError:
         from build import build_jatos_study as _build
     return _build(source_dir, out_path, adopt_from=adopt_from, component_map=component_map,
-                  components=components, study_title=study_title, seed_from=seed_from)
+                  components=components, study_title=study_title, seed_from=seed_from,
+                  new_identity=new_identity)
 
 
 @mcp.tool()
@@ -1358,6 +1371,310 @@ def _jatos_write_back_settings(url: str, token: str, study_id, mismatch: dict, i
     return failed
 
 
+# ── Identity against the server, and deleting what has no results ─────────────
+# (openspec: add-jatos-study-toolset, design D12/D13; ruled by csc on 2026-12-15)
+
+def _jatos_studies_list(url: str, token: str) -> tuple:
+    """GET /studies/properties → (list, error)。唯讀、不 raise。"""
+    import httpx
+    try:
+        r = httpx.get(f"{url}/jatos/api/v1/studies/properties",
+                      headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                      timeout=15)
+        if r.status_code >= 400:
+            return None, _jatos_http_error(r, "讀取 study 清單失敗")
+        data = r.json().get("data", [])
+        return (data if isinstance(data, list) else []), None
+    except Exception as e:
+        return None, _jatos_exc_text(e, "讀取 study 清單失敗")
+
+
+def _jatos_result_counts(url: str, token: str, study_uuid: str) -> tuple:
+    """該 study 的結果筆數 → `(study_results, {component_id: n}, error)`；取不到回 `(None, None, 訊息)`。
+
+    走 GET（與 `_jatos_result_summary` 同理：拒絕路徑不得發出 POST）。回應缺 `studyResults`
+    陣列時視為讀不到，而不是 0 筆——刪除閘靠這個數字，寧可拒絕也不能把讀不懂當成沒有。
+    """
+    import httpx
+    try:
+        r = httpx.get(f"{url}/jatos/api/v1/results/metadata",
+                      headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                      params={"studyUuid": study_uuid}, timeout=30)
+        if r.status_code >= 400:
+            return None, None, _jatos_http_error(r, "讀取結果筆數失敗")
+        body = r.json()
+        studies = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(studies, list):
+            return None, None, "結果 metadata 的回應格式不符預期（缺 data 陣列）"
+        total, per_component = 0, {}
+        for st in studies:
+            rows = st.get("studyResults") if isinstance(st, dict) else None
+            if not isinstance(rows, list):
+                return None, None, "結果 metadata 的回應格式不符預期（缺 studyResults 陣列）"
+            total += len(rows)
+            for row in rows:
+                for cr in (row.get("componentResults") or []) if isinstance(row, dict) else []:
+                    cid = cr.get("componentId") if isinstance(cr, dict) else None
+                    if cid is not None:
+                        per_component[cid] = per_component.get(cid, 0) + 1
+        return total, per_component, None
+    except Exception as e:
+        return None, None, _jatos_exc_text(e, "讀取結果筆數失敗")
+
+
+@mcp.tool()
+def check_jatos_study_identity(url: str, token: str = "", source_dir: str = "") -> dict:
+    """Read-only: compare a study source's identity (study, component and batch uuids, title,
+    assets directory name) with what is on a JATOS server, BEFORE importing.
+
+    JATOS overwrites a study with the same study uuid, refuses (403) a component uuid that
+    belongs to another study, and does not check batch uuids at all. Native exporters do the
+    opposite and change uuids on every export. `combination` says which case the source is in:
+    `update` (same study, in-place update), `update_title_differs` (uuid on the server under
+    another title: possibly two studies sharing a uuid), `new`, or `new_same_title` (looks like
+    a native re-export: adopt with seed_from). `collisions` lists component and batch uuids
+    owned by another study; `advice` says what to do (e.g. build_jatos_study(new_identity=True)).
+
+    When the study is online it also returns `online_study.locked`, `online_components` (each
+    with its result count and whether it can be deleted: inactive, not in the source, no
+    results) and `deployer` (a hint that the last deployment was not made by this toolset).
+    Only studies the token's user is a member of are compared. Sends GET requests only and
+    requests no study code. import_jatos_study runs the same comparison in its pre-flight."""
+    url = _jatos_base(url)
+    nulls = {"study_id": None, "study_uuid": None, "run_url": None, "jatos_gui_url": None}
+    try:
+        from .identity import deployer_signal, identity_report, online_component_report
+        from .study_source import load_source
+    except ImportError:
+        from identity import deployer_signal, identity_report, online_component_report
+        from study_source import load_source
+    try:
+        src = load_source(Path(source_dir))
+        if not isinstance(src.jas, dict) or not src.data:
+            return {"ok": False, "error": "the source has no readable .jas", **nulls}
+    except Exception as e:
+        return {"ok": False, "error": f"cannot read the study source: {e}", **nulls}
+    nulls["study_uuid"] = src.data.get("uuid")
+    token, _cred_err = _resolve_jatos_token(url, token)
+    if _cred_err:
+        return {"ok": False, "error": _cred_err, **nulls}
+    studies, err = _jatos_studies_list(url, token)
+    if studies is None:
+        return {"ok": False, "error": err, **nulls}
+    report = identity_report(src.data, studies)
+    online = report["online_study"]
+    out = {"ok": True, **nulls, **report,
+           "online_components": None, "deployer": None, "study_results": None}
+    if online is not None:
+        sid = online["id"]
+        out["study_id"] = sid
+        out["jatos_gui_url"] = f"{url}/jatos/user#study/{sid}"
+        detail, detail_err = _jatos_study_detail(url, token, sid)
+        total, per_component, cnt_err = _jatos_result_counts(url, token, src.data.get("uuid"))
+        out["study_results"] = total
+        if detail is not None:
+            out["online_study"]["locked"] = detail.get("locked", online.get("locked"))
+            out["online_study"]["dirName"] = detail.get("dirName", online.get("dirName"))
+            out["online_components"] = online_component_report(detail, src.components, per_component)
+            out["deployer"] = deployer_signal(detail, src.components)
+        errs = [e for e in (detail_err, cnt_err) if e]
+        if errs:
+            out["partial"] = errs
+    n_col = len(report["collisions"])
+    out["summary"] = (f"{report['combination']}: " + (f"{n_col} uuid collision(s) with other studies"
+                                                     if n_col else "no uuid collisions")
+                      + ("; online study is LOCKED" if (out["online_study"] or {}).get("locked") else ""))
+    return out
+
+
+def _jatos_absolute_lib_refs(assets: list) -> list:
+    """Asset files (html/js) that load the JATOS library by the server-absolute path
+    /assets/javascripts/jatos(.min).js.  That path is a JATOS route, not a study asset, and
+    moves under jatos.urlBasePath.  Returns relative paths; unreadable files are skipped."""
+    import re
+    pat = re.compile(r"""["'(=\s]/assets/javascripts/jatos(?:\.min)?\.js""")
+    hits = []
+    for rel, path in assets:
+        if rel.endswith("/") or not rel.lower().endswith((".html", ".htm", ".js", ".mjs")):
+            continue
+        try:
+            if path.stat().st_size > 20_000_000:
+                continue
+            if pat.search(path.read_text("utf-8", errors="replace")):
+                hits.append(rel)
+        except OSError:
+            continue
+    return hits
+
+
+_DELETE_GATE_HELP = (
+    "刪除會改變外部伺服器狀態且無法復原，須由人工在啟動 MCP server 時明確設定 JATOS_ALLOW_DELETE=1 "
+    "才能啟用（與 JATOS_ALLOW_DEPLOY 是兩道獨立的閘）；此為 agent 邊界閘，agent 不得自行開啟。")
+
+
+def _delete_gate_open() -> bool:
+    return os.environ.get("JATOS_ALLOW_DELETE", "").lower() in ("1", "true")
+
+
+@mcp.tool()
+def delete_jatos_study(url: str, token: str = "", study_id: int = 0, study_uuid: str = "") -> dict:
+    """Delete a study from a JATOS server, ONLY if it has no results at all. Irreversible.
+
+    Policy (csc, 2026-12-15): only a study or component WITHOUT results may be deleted. A study
+    with even one study result (any state, any batch) is refused; so is one whose result count
+    cannot be read, and a locked study. Never part of an update: import_jatos_study updates in
+    place and never deletes.
+
+    Needs the human-set capability gate JATOS_ALLOW_DELETE=1 (separate from JATOS_ALLOW_DEPLOY;
+    an agent must not open it), and BOTH study_id and study_uuid, which must name the same
+    study on the server. Deleting removes the study, its components, batches, study links and
+    its assets directory. The count is read immediately before the DELETE; a participant who
+    starts in between is not seen, so do not delete a study whose links are in circulation."""
+    import httpx
+    audit_args = {"url": url, "token": token, "study_id": study_id, "study_uuid": study_uuid}
+    if not _delete_gate_open():
+        _audit("delete_jatos_study", "refused-capability", audit_args)
+        return _jatos_refusal("已拒絕刪除：環境變數 JATOS_ALLOW_DELETE 未設定為 1/true。" + _DELETE_GATE_HELP)
+    if not study_id or not str(study_uuid or "").strip():
+        return _jatos_refusal("已拒絕刪除：必須同時明示 study_id 與 study_uuid，兩者須指向伺服器上同一個 study。"
+                              "未發出任何請求。")
+    url = _jatos_base(url)
+    token, _cred_err = _resolve_jatos_token(url, token)
+    if _cred_err:
+        return _jatos_refusal(f"已拒絕刪除：沒有可用的 token（{_cred_err}）。未發出任何請求。")
+    studies, err = _jatos_studies_list(url, token)
+    if studies is None:
+        return _jatos_refusal(f"已拒絕刪除：無法確認目標 study（{err}）。未發出任何寫入請求。")
+    target = next((s for s in studies if str(s.get("id")) == str(study_id)), None)
+    if target is None or target.get("uuid") != study_uuid:
+        _audit("delete_jatos_study", "refused-target", audit_args)
+        return _jatos_refusal(
+            f"已拒絕刪除：伺服器上 id={study_id} 的 study "
+            + ("不存在" if target is None else f"其 uuid 是 {target.get('uuid')}，與所給的 {study_uuid} 不符")
+            + "。未發出任何寫入請求。")
+    title = target.get("title")
+    detail, detail_err = _jatos_study_detail(url, token, study_id)
+    if detail is None:
+        return _jatos_refusal(f"已拒絕刪除 study id={study_id}：無法讀取其狀態（{detail_err}）。未發出任何寫入請求。",
+                              study_uuid=study_uuid)
+    if detail.get("locked"):
+        _audit("delete_jatos_study", "refused-locked", audit_args)
+        return _jatos_refusal(f"已拒絕刪除：study id={study_id}（title={title!r}）處於鎖定狀態。"
+                              "鎖定是研究者設下的保護，請先由人在 JATOS 網頁上解鎖。未發出任何寫入請求。",
+                              study_uuid=study_uuid)
+    total, _per, cnt_err = _jatos_result_counts(url, token, study_uuid)
+    if total is None:
+        _audit("delete_jatos_study", "refused-unknown-results", audit_args)
+        return _jatos_refusal(f"已拒絕刪除 study id={study_id}：無法讀取結果筆數（{cnt_err}），"
+                              "不能確認它沒有結果。未發出任何寫入請求。", study_uuid=study_uuid)
+    if total > 0:
+        _audit("delete_jatos_study", "refused-has-results", {**audit_args, "result_count": total})
+        return _jatos_refusal(f"已拒絕刪除：study id={study_id}（title={title!r}）有 {total} 筆結果。"
+                              "依政策只刪除沒有結果的 study；有結果的請保留，或由人在 JATOS 網頁上處理。"
+                              "未發出任何寫入請求。", study_uuid=study_uuid)
+    try:
+        r = httpx.delete(f"{url}/jatos/api/v1/studies/{study_id}",
+                         headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                         timeout=60)
+        if r.status_code >= 400:
+            return {"ok": False, "error": _jatos_http_error(r, "delete failed"), "deleted": False,
+                    "study_id": study_id, "study_uuid": study_uuid, "run_url": None,
+                    "jatos_gui_url": f"{url}/jatos/user#study/{study_id}"}
+    except Exception as e:
+        return {"ok": False, "error": _jatos_exc_text(e, "delete failed"), "deleted": False,
+                "study_id": study_id, "study_uuid": study_uuid, "run_url": None, "jatos_gui_url": None}
+    _audit("delete_jatos_study", "deleted", {**audit_args, "title": title, "result_count": 0,
+                                               "components": len(detail.get("components") or [])})
+    after, _ = _jatos_studies_list(url, token)
+    still = after is not None and any(str(s.get("id")) == str(study_id) for s in after)
+    return {"ok": not still, "deleted": not still, "study_id": study_id, "study_uuid": study_uuid,
+            "title": title, "run_url": None, "jatos_gui_url": None, "result_count_before": 0,
+            "verified_absent": (None if after is None else not still),
+            **({"error": "JATOS 回報刪除成功，但 study 仍在清單中"} if still else {})}
+
+
+@mcp.tool()
+def delete_jatos_component(url: str, token: str = "", study_id: int = 0, component_id: int = 0,
+                           component_uuid: str = "", confirm_active: bool = False) -> dict:
+    """Delete ONE component from a study on a JATOS server, ONLY if it has no results. Irreversible.
+
+    Meant for the inactive components that earlier imports left behind (JATOS turns an online
+    component that is not in the uploaded study inactive and keeps it); check_jatos_study_identity
+    lists them with their result counts. A component with even one component result is refused,
+    as is one whose count cannot be read, and any component of a locked study. An ACTIVE component
+    additionally needs confirm_active=True, because participants may be about to run it.
+
+    Needs the human-set gate JATOS_ALLOW_DELETE=1 and study_id, component_id and component_uuid,
+    which must all agree with the server. If the component is still in your study source, the
+    next import creates it again as a new component."""
+    import httpx
+    audit_args = {"url": url, "token": token, "study_id": study_id, "component_id": component_id,
+                  "component_uuid": component_uuid}
+    if not _delete_gate_open():
+        _audit("delete_jatos_component", "refused-capability", audit_args)
+        return _jatos_refusal("已拒絕刪除：環境變數 JATOS_ALLOW_DELETE 未設定為 1/true。" + _DELETE_GATE_HELP)
+    if not study_id or not component_id or not str(component_uuid or "").strip():
+        return _jatos_refusal("已拒絕刪除：必須同時明示 study_id、component_id 與 component_uuid。未發出任何請求。")
+    url = _jatos_base(url)
+    token, _cred_err = _resolve_jatos_token(url, token)
+    if _cred_err:
+        return _jatos_refusal(f"已拒絕刪除：沒有可用的 token（{_cred_err}）。未發出任何請求。")
+    detail, detail_err = _jatos_study_detail(url, token, study_id)
+    if detail is None:
+        return _jatos_refusal(f"已拒絕刪除：無法讀取 study id={study_id}（{detail_err}）。未發出任何寫入請求。")
+    study_uuid = detail.get("uuid")
+    jf = {"study_id": study_id, "study_uuid": study_uuid, "run_url": None,
+          "jatos_gui_url": f"{url}/jatos/user#study/{study_id}"}
+    comp = next((c for c in detail.get("components") or []
+                 if str(c.get("id")) == str(component_id)), None)
+    if comp is None or comp.get("uuid") != component_uuid:
+        _audit("delete_jatos_component", "refused-target", audit_args)
+        return _jatos_refusal(
+            f"已拒絕刪除：study id={study_id} "
+            + (f"沒有 id={component_id} 的 component" if comp is None else
+               f"的 component id={component_id} 其 uuid 是 {comp.get('uuid')}，與所給的 {component_uuid} 不符")
+            + "。未發出任何寫入請求。", study_uuid=study_uuid)
+    if detail.get("locked"):
+        _audit("delete_jatos_component", "refused-locked", audit_args)
+        return _jatos_refusal(f"已拒絕刪除：study id={study_id} 處於鎖定狀態，請先由人在 JATOS 網頁上解鎖。"
+                              "未發出任何寫入請求。", study_uuid=study_uuid)
+    if not study_uuid:
+        return _jatos_refusal("已拒絕刪除：讀不到 study 的 uuid，無法查詢結果筆數。未發出任何寫入請求。")
+    _total, per_component, cnt_err = _jatos_result_counts(url, token, study_uuid)
+    if per_component is None:
+        _audit("delete_jatos_component", "refused-unknown-results", audit_args)
+        return _jatos_refusal(f"已拒絕刪除 component id={component_id}：無法讀取結果筆數（{cnt_err}），"
+                              "不能確認它沒有結果。未發出任何寫入請求。", study_uuid=study_uuid)
+    n = int(per_component.get(comp.get("id"), 0))
+    if n > 0:
+        _audit("delete_jatos_component", "refused-has-results", {**audit_args, "result_count": n})
+        return _jatos_refusal(f"已拒絕刪除：component id={component_id}（title={comp.get('title')!r}）有 {n} 筆結果。"
+                              "依政策只刪除沒有結果的 component。未發出任何寫入請求。", study_uuid=study_uuid)
+    if comp.get("active", True) is not False and not confirm_active:
+        _audit("delete_jatos_component", "refused-active", audit_args)
+        return _jatos_refusal(f"已拒絕刪除：component id={component_id}（title={comp.get('title')!r}）目前是啟用狀態，"
+                              "受試者可能正要執行它。若確定要刪，請加上 confirm_active=True。未發出任何寫入請求。",
+                              study_uuid=study_uuid)
+    try:
+        r = httpx.delete(f"{url}/jatos/api/v1/components/{component_id}",
+                         headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                         timeout=60)
+        if r.status_code >= 400:
+            return {"ok": False, "error": _jatos_http_error(r, "delete failed"), "deleted": False, **jf}
+    except Exception as e:
+        return {"ok": False, "error": _jatos_exc_text(e, "delete failed"), "deleted": False, **jf}
+    _audit("delete_jatos_component", "deleted", {**audit_args, "title": comp.get("title"),
+                                                   "was_active": comp.get("active", True) is not False,
+                                                   "result_count": 0})
+    after, _ = _jatos_study_detail(url, token, study_id)
+    still = after is not None and any(str(c.get("id")) == str(component_id)
+                                      for c in after.get("components") or [])
+    return {"ok": not still, "deleted": not still, **jf, "component_id": component_id,
+            "component_uuid": component_uuid, "title": comp.get("title"), "result_count_before": 0,
+            "verified_absent": (None if after is None else not still),
+            **({"error": "JATOS 回報刪除成功，但 component 仍在 study 中"} if still else {})}
+
+
 _UNCONVERTED_HELP = (
     "請先轉換再匯入：以 build_jatos_study(source_dir=<長期保存的來源目錄>, adopt_from=<原生匯出>) "
     "把匯出收編進來源目錄；study 若已在伺服器上，第一次收編請加 seed_from=<export_jatos_study 的匯出>，"
@@ -1427,11 +1744,13 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
     try:
         from .build import BuildRefused, build_source, compute_build_id
         from .check import check_source
+        from .identity import deployer_signal, identity_report
         from .study_input import diff_study_input, source_study_input
         from .study_source import iter_asset_files, load_source
     except ImportError:
         from build import BuildRefused, build_source, compute_build_id
         from check import check_source
+        from identity import deployer_signal, identity_report
         from study_input import diff_study_input, source_study_input
         from study_source import iter_asset_files, load_source
 
@@ -1529,6 +1848,21 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
     # 正規化置於能力閘之後、任何網路請求之前；audit_args 保留呼叫端原始輸入。
     url = _jatos_base(url)
 
+    # ── 路徑前綴（jatos.urlBasePath）：/assets/javascripts/jatos.js 在這種伺服器上必定 404 ──
+    from urllib.parse import urlparse as _urlparse
+    _prefix = _urlparse(url).path.strip("/")
+    if _prefix:
+        _abs = _jatos_absolute_lib_refs(assets)
+        if _abs:
+            _audit("import_jatos_study", "refused-unconverted", {**audit_args, "reason": "url-base-path"})
+            return _jatos_refusal(
+                f"已拒絕匯入：目標伺服器網址帶路徑前綴（/{_prefix}），而下列檔案以伺服器絕對路徑 "
+                f"/assets/javascripts/jatos.js 載入 JATOS 函式庫：{'、'.join(_abs[:10])}"
+                + (f" 等 {len(_abs)} 個" if len(_abs) > 10 else "")
+                + f"。在這台伺服器上該路徑實際是 /{_prefix}/assets/javascripts/jatos.js，原路徑會 404，"
+                "study 無法啟動。請改成相對路徑 jatos.js（JATOS 官方建議的寫法）後重新打包。未發出任何網路請求。",
+                study_uuid=study_uuid)
+
     # ── 閘 3：覆蓋（pre-flight 存在性檢查，fail closed）─────────────
     try:
         r_pre = httpx.get(f"{url}/jatos/api/v1/studies/properties", headers=headers, timeout=10)
@@ -1540,6 +1874,26 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
             study_uuid=study_uuid)
 
     existing = next((s for s in existing_studies if s.get("uuid") == study_uuid), None)
+
+    # ── 身分撞號（與 check_jatos_study_identity 同一份比對）──────────
+    # component uuid 屬於別的 study：JATOS 會在上傳之後回 403，這裡在上傳之前就說清楚。
+    # batch uuid 與別的 study 重複：JATOS 完全不檢查，全新匯入時由這裡擋；就地更新不動線上 batch，不檢查。
+    identity = identity_report(src.data, existing_studies)
+    _bad = [c for c in identity["collisions"]
+            if c["kind"] == "component" or (c["kind"] == "batch" and existing is None)]
+    if _bad:
+        _audit("import_jatos_study", "refused-overwrite", {**audit_args, "reason": "identity-collision"})
+        listed = "\n- ".join(
+            f"{c['kind']} uuid {c['uuid']}（{c.get('title')!r}）已屬於 "
+            + "、".join(f"study id={o['id']} title={o['title']!r}" for o in c["owners"])
+            for c in _bad)
+        return _jatos_refusal(
+            "已拒絕匯入：來源的身分與伺服器上**另一個 study** 撞號。\n- " + listed + "\n"
+            "component uuid 撞號時 JATOS 會以 403 拒絕；batch uuid 撞號 JATOS 不檢查，但之後以 uuid 查 batch 會指向不確定的那一個。\n"
+            "若這份來源其實是另一個 study（複製來的來源、拿別人的範例當起點），請以 "
+            "build_jatos_study(source_dir, new_identity=True) 換新身分後再匯入；"
+            "若它就是上面那個 study，來源的 study uuid 不對，請以 seed_from 重新收編。未發出任何寫入請求。",
+            study_uuid=study_uuid)
 
     plan = None
     detail = detail_err = None
@@ -1580,6 +1934,15 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
             preserve = _jatos_settings_to_preserve(detail, src.data, plan)
             si_diff = diff_study_input(source_input, detail.get("studyInput"))
         content = _jatos_content_check(url, token, existing_id, detail, src, build_id, asset_bytes, plan)
+        if identity["combination"] == "update_title_differs":
+            notices.append(f"⚠️ 線上 study 的標題是 {existing.get('title')!r}，來源是 {src.data.get('title')!r}。"
+                           "若這其實是兩個不同的 study 共用了同一個 uuid（複製的來源、上游範例），不要覆蓋："
+                           "請以 build_jatos_study(new_identity=True) 給來源新的身分。")
+        if detail is not None:
+            _dep = deployer_signal(detail, src.components)
+            if _dep["possibly_other_deployer"]:
+                notices.append("提示：上次部署可能不是出自本工具（" + "；".join(_dep["reasons"]) + "）。"
+                               "同一個 study 應只有一個部署者；原生工具的直接發佈會換掉 study input 並新增 component。")
 
     # ── endRedirectUrl 政策：預設由人在 JATOS 上自填；參數只填空白、不覆寫人填的值 ──
     online_url = (detail or {}).get("endRedirectUrl") if existing is not None else None
@@ -1676,6 +2039,7 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
                      "components": {u: dict(d) for u, d in preserve["components"].items()}}
         write_back_patched, preserve_failed = [], {}
         components_after = None
+        after = None
         if study_id:
             after, _after_err = _jatos_study_detail(url, token, study_id)
             if after is not None:
@@ -1757,6 +2121,13 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
             "warnings": built["warnings"],
             "notices": notices,
         }
+        # 伺服器實際使用的資產目錄名稱：全新匯入時若名稱已被別的 study 使用，JATOS 會自動加後綴。
+        _online_dir = (after or {}).get("dirName") if study_id else None
+        response["online_dir_name"] = _online_dir
+        if _online_dir and _online_dir != src.data.get("dirName"):
+            response["notices"].append(
+                f"伺服器上的資產目錄名稱是 {_online_dir!r}，來源是 {src.data.get('dirName')!r}。"
+                "名稱已被別的 study 使用時 JATOS 會自動加後綴；就地更新會沿用線上的名稱，來源不需要修改。")
         if preserve_failed:
             listed = "；".join(f"{k}＝{v!r}" for k, v in preserve_failed.items())
             response["error"] = (
