@@ -504,6 +504,7 @@ job of each script toolset.
   function was tested under a `/lab/` prefix.
 - **Group studies** can be packaged, deployed and have their data retrieved, but were not tested with several
   participants taking part at once.
+- **No direct editing of study or batch properties.** Batch properties (worker types, member limits, batchInput and so on) are read-only by policy (design D7); the six online study settings (`endRedirectUrl`, `studyEntryMsg`, comments, linearStudy, allowPreview, groupStudy) are kept on import, and other study properties change only by importing the source `.jas`. Change them in the JATOS web interface. JATOS REST API 1.1.0 does offer PATCH endpoints (`/studies/{id}/properties`, `/batches/{id}`); this is jatos-mcp's own design choice, not a JATOS limitation.
 - **A static check is not a run-time verification**; see section 7.2.
 
 ## Appendix A: the study source directory

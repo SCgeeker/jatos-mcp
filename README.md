@@ -168,6 +168,7 @@ restart the MCP client; reconnecting only the server is not enough.
   serves every component at `/publix/<study result>/<component uuid>/start`, so going up one level
   returns 404. `check_jatos_study` warns about this (`JATOS_JS_PARENT_PATH`).
 - Identity checks only see studies the token's user is a member of.
+- **No direct editing of study or batch properties.** Batch properties (worker types, member limits, batchInput and so on) are read-only by policy (design D7); the six online study settings (`endRedirectUrl`, `studyEntryMsg`, comments, linearStudy, allowPreview, groupStudy) are kept on import, and other study properties change only by importing the source `.jas`. Change them in the JATOS web interface. JATOS REST API 1.1.0 does offer PATCH endpoints (`/studies/{id}/properties`, `/batches/{id}`); this is jatos-mcp's own design choice, not a JATOS limitation.
 - Verified JATOS versions are 3.11.2 (full acceptance) and 3.11.3 (prefix test), both REST API 1.1.0.
 
 ## Documentation
