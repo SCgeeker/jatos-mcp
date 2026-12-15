@@ -118,6 +118,23 @@ def test_source_without_study_uuid_is_refused(fake, tmp_path):
     assert res["ok"] is False and fake.log == []
 
 
+def test_other_check_errors_do_not_suggest_adoption(fake, tmp_path):
+    """The adoption hint is for a missing uuid only; another error is fixed where it says."""
+    src = make_source(tmp_path / "old", data={"studyInput": {"a": 1}})
+    res = srv.import_jatos_study(BASE, "tok", str(src), str(tmp_path))
+    assert res["ok"] is False and fake.log == []
+    assert "INPUT_NOT_TEXT" in res["error"]
+    assert "adopt_from" not in res["error"] and "收編" not in res["error"]
+
+
+def test_empty_token_is_refused_before_any_request(fake, tmp_path, source, monkeypatch):
+    """Import does not read the credentials file; an empty token must not reach the server."""
+    monkeypatch.setenv("JATOS_TOKEN", "from-env")
+    res = srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
+    assert res["ok"] is False and fake.log == []
+    assert "token" in res["error"] and "JATOS_CREDENTIALS_FILE" in res["error"]
+
+
 # ── gate 3: fresh import and the same-title gate ────────────────────────────
 
 def test_fresh_import_succeeds_and_returns_identity_and_link(fake, tmp_path, source):

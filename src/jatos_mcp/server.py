@@ -1465,11 +1465,25 @@ def import_jatos_study(url: str, token: str, source_dir: str, jzip_dir: str = ""
     if not report["ok"]:
         _audit("import_jatos_study", "refused-unconverted", audit_args)
         listed = "\n- ".join(f"[{e.get('code')}] {e.get('message')}" for e in report["errors"])
+        # 收編的提示只在錯誤真的是缺 uuid 時才給；其他錯誤（例如 INPUT_NOT_TEXT）照訊息修正即可。
+        codes = {e.get("code") for e in report["errors"]}
+        if codes & {"STUDY_UUID_MISSING", "COMPONENT_UUID_MISSING"}:
+            hint = "缺少 study 或 component uuid 通常代表這是未經收編的原生匯出。" + _UNCONVERTED_HELP
+        else:
+            hint = "請依上列訊息修正來源目錄，以 check_jatos_study 確認零錯誤後再匯入。"
         return _jatos_refusal(
             "已拒絕部署：study 來源目錄未通過 check_jatos_study，不是可部署的已轉換來源。未發出任何網路請求。\n- "
-            + listed + "\n缺少 study 或 component uuid 通常代表這是未經收編的原生匯出。" + _UNCONVERTED_HELP,
+            + listed + "\n" + hint,
             study_uuid=src.data.get("uuid"))
     study_uuid = str(src.data.get("uuid"))
+    if not str(token or "").strip():
+        # 匯入刻意不從 JATOS_CREDENTIALS_FILE／JATOS_TOKEN 解析憑證（見 _resolve_jatos_token）：
+        # 憑證與部署閘是兩道獨立的閘。空 token 在這裡說清楚，不讓它變成伺服器端的 "Bearer " 錯誤。
+        _audit("import_jatos_study", "refused-capability", audit_args)
+        return _jatos_refusal(
+            "已拒絕部署：token 為空。import_jatos_study 不會像唯讀工具那樣從 JATOS_CREDENTIALS_FILE／"
+            "JATOS_TOKEN 取用憑證，token 必須由呼叫端明確傳入。未發出任何網路請求。",
+            study_uuid=study_uuid)
     try:
         source_input, _si_key, _ = source_study_input(source_p)
         assets = iter_asset_files(src.assets_dir)
