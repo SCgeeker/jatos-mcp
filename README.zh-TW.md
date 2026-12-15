@@ -7,14 +7,54 @@
 > [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)）。
 > 授權：Apache-2.0（見 `LICENSE`）。
 
+## 安裝
+
+需要 Python 3.10 以上與 [uv](https://docs.astral.sh/uv/)。從 PyPI：
+
+```bash
+uvx jatos-mcp                          # MCP server（stdio）
+uvx --from jatos-mcp jatos-cli --help  # 命令列（不含部署與刪除）
+```
+
+### 請本機的 AI agent 代為安裝
+
+把下面這段 prompt 貼給能在您電腦上執行指令的 AI agent（Claude Code，或有 shell 的 Claude Desktop 等）。
+它會安裝套件、把 server 註冊到您的 MCP 用戶端並確認連線，過程中不會經手您的 token。
+
+```text
+請在這台電腦上安裝 jatos-mcp MCP server（https://github.com/SCgeeker/jatos-mcp），
+並接到我使用的 MCP 用戶端。依下列步驟進行，每一步都回報結果。
+
+1. 確認已安裝 uv（`uv --version`）。沒有的話，用官方安裝程式安裝
+   （https://docs.astral.sh/uv/getting-started/installation/），再開一個新的 shell。
+2. 確認套件能執行：`uvx --from jatos-mcp jatos-cli --help`。
+3. 先問我用哪一個 MCP 用戶端，再以指令 `uvx`、參數 `jatos-mcp` 註冊這個 server：
+   - Claude Code：`claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=<檔案> -- uvx jatos-mcp`
+   - Claude Desktop 或其他用戶端：在設定檔的 "mcpServers" 下加入
+     "jatos": {"command": "uvx", "args": ["jatos-mcp"], "env": {"JATOS_CREDENTIALS_FILE": "<檔案>"}}
+4. <檔案> 請問我 JATOS 憑證檔的路徑。我沒有的話，在 ~/.jatos-mcp/tokens.txt 建一個空的範本，
+   格式如下，token 由我自己填：
+       - lab
+         url: https://my-jatos-server.example.org
+         jap_PASTE_YOUR_TOKEN_HERE
+   不要叫我把 token 貼進對話，也不要顯示、複製或記錄任何 token。
+5. 不要設定 JATOS_ALLOW_DEPLOY 或 JATOS_ALLOW_DELETE。這兩道閘由我自己開。
+6. 請我重新啟動 MCP 用戶端。重啟後呼叫工具 get_jatos_status，帶入我的伺服器網址，
+   回報 API 版本與看得到的 study 數。
+```
+
+### 從原始碼
+
 ```bash
 git clone https://github.com/SCgeeker/jatos-mcp.git
 cd jatos-mcp
 uv sync
 uv run pytest
-uv run python src/jatos_mcp/server.py            # MCP server（stdio）
-uv run python src/jatos_mcp/cli.py --help        # 命令列（不含部署）
+uv run jatos-mcp                 # MCP server（stdio）
+uv run jatos-cli --help          # 命令列（不含部署與刪除）
 ```
+
+## 工具
 
 | MCP 工具 | 作用 | 會改動伺服器 |
 |---|---|---|

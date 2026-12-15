@@ -2,6 +2,8 @@
 
 [中文說明（Traditional Chinese）](README.zh-TW.md)
 
+<!-- mcp-name: io.github.SCgeeker/jatos-mcp -->
+
 jatos-mcp lets an AI client (Claude or any other MCP client) package, check and deploy studies
 to a [JATOS](https://www.jatos.org/) server and retrieve their results. It works for any study
 JATOS can run: OSWeb, lab.js, jsPsych, PsychoPy, SurveyJS, games or hand-written HTML.
@@ -10,7 +12,43 @@ Licence: Apache-2.0. Verified against JATOS 3.11.2 and 3.11.3 (REST API 1.1.0).
 
 ## Install
 
-Python 3.10 or later and [uv](https://docs.astral.sh/uv/).
+Python 3.10 or later and [uv](https://docs.astral.sh/uv/). From PyPI:
+
+```bash
+uvx jatos-mcp                          # MCP server on stdio
+uvx --from jatos-mcp jatos-cli --help  # command line (no deploy, no delete)
+```
+
+### Let an AI agent on your computer install it
+
+Paste this prompt into an AI agent that can run commands on your computer (Claude Code,
+Claude Desktop with a shell, or similar). It installs the package, registers the server
+with your MCP client and checks the connection, without ever seeing your token.
+
+```text
+Install the jatos-mcp MCP server (https://github.com/SCgeeker/jatos-mcp) on this computer
+and connect it to my MCP client. Follow these steps and report the result of each.
+
+1. Check that uv is installed (`uv --version`). If it is not, install it with the official
+   installer from https://docs.astral.sh/uv/getting-started/installation/ and open a new shell.
+2. Check that the package runs: `uvx --from jatos-mcp jatos-cli --help`.
+3. Ask me which MCP client I use, then register the server in it with the command `uvx`
+   and the argument `jatos-mcp`:
+   - Claude Code: `claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=<file> -- uvx jatos-mcp`
+   - Claude Desktop or another client: add this under "mcpServers" in its configuration file:
+     "jatos": {"command": "uvx", "args": ["jatos-mcp"], "env": {"JATOS_CREDENTIALS_FILE": "<file>"}}
+4. For <file>, ask me for the path of my JATOS credentials file. If I have none, create an
+   empty one at ~/.jatos-mcp/tokens.txt with this layout and let me fill in the token myself:
+       - lab
+         url: https://my-jatos-server.example.org
+         jap_PASTE_YOUR_TOKEN_HERE
+   Never ask me to paste a token into the chat, and never print, copy or log a token.
+5. Do not set JATOS_ALLOW_DEPLOY or JATOS_ALLOW_DELETE. Those gates are for me to open.
+6. Tell me to restart the MCP client. After the restart, call the tool get_jatos_status with
+   my server URL and report the API version and the number of studies it sees.
+```
+
+### From source
 
 ```bash
 git clone https://github.com/SCgeeker/jatos-mcp.git
@@ -26,12 +64,14 @@ configurations that start the server as a script.
 
 ### MCP client configuration
 
+From a source checkout, use `"command": "uv", "args": ["run", "--directory", "/path/to/jatos-mcp", "jatos-mcp"]` instead.
+
 ```json
 {
   "mcpServers": {
     "jatos": {
-      "command": "uv",
-      "args": ["run", "--directory", "/path/to/jatos-mcp", "jatos-mcp"],
+      "command": "uvx",
+      "args": ["jatos-mcp"],
       "env": { "JATOS_CREDENTIALS_FILE": "/path/to/jatos_tokens.txt" }
     }
   }
