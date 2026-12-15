@@ -121,15 +121,21 @@
       零撞號；未確認的匯入被同名閘拒絕（指出 256）、零寫入；`confirm_new_study=True` → 新 study 258，單一
       `POST /study`，`online_dir_name` 為 `dot-density-metacognition_3`（JATOS 自動改名；`_2` 是先前 500 留下的孤兒）。
       以 `overwrite_study_id=258` 就地更新：uuid 與 component 不變、無新增或停用，目錄名稱維持 `_3`。232 與 256 前後相同。
-- [ ] 8b.11 路徑前綴檢查在真實 JATOS 上的驗證
+- [x] 8b.11 路徑前綴檢查在真實 JATOS 上的驗證
   - [x] 前提與唯讀工具（2026-12-15，雲端容器內自架的拋棄式 JATOS 3.11.2，`jatos.urlBasePath = "/lab/"`，
         用完即停、不含任何資料）：`/assets/javascripts/jatos.js` 回 404，`/lab/assets/javascripts/jatos.js` 回 200，
         所以絕對路徑在帶前綴的伺服器上確實載不到函式庫。以 `http://127.0.0.1:9100/lab` 為 url，
         `get_jatos_status`、`list_jatos_studies`、`check_jatos_study_identity` 都正常（請求走 `/lab/jatos/api/v1/...`）。
-  - [ ] `import_jatos_study` 在部署閘開啟下對帶前綴伺服器的拒絕，以及相對路徑 study 在前綴下匯入後可作答。
-        部署閘只能由人開，容器內閘門關閉時匯入在第一道閘就被拒絕（已確認），走不到前綴檢查。
-        csc 於 2026-12-15 取消在本機另架帶前綴的 JATOS，這一步不做，列為已知限制並寫入 README；
-        拒絕發生在任何網路請求之前，邏輯由模擬伺服器測試涵蓋。
+  - [x] 部署閘開啟下的實測（2026-12-15，csc 的機器，另架的 JATOS 3.11.3，`urlBasePath` `/lab/`、全新資料庫、
+        不動 9000；jatos-mcp 2909230；由本機驗證討論串執行並回報）：
+        (A) 兩個頁面以 `/assets/javascripts/jatos.js` 載入：`import_jatos_study` 在任何請求之前拒絕、列出兩個檔案、
+        audit reason `url-base-path`、token 已遮蔽、伺服器上 0 個 study。
+        (B) 改用相對路徑 `jatos.js`：匯入為 study 1（2 個 component），study code 連結含 `/lab/`，csc 實際作答，
+        結果以 list／export／result files 取回皆正確。
+        (C) `overwrite_study_id=1` 就地更新：id、uuid、component 與連結不變，assets 與 studyInput 更新，第二次作答記到新的
+        build_id。
+        發現：assets 子資料夾裡的頁面寫 `../jatos.js` 會 404（component 一律由 `/publix/<srid>/<cuuid>/start` 提供），
+        `check_jatos_study` 不會警告；已寫入 README，是否加警告待決定。
 
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
 - [x] 9.1 官方範例：`check` 零錯誤 → `build` → `import`（全新）。由 9.5 的 42 個範例涵蓋（本機 JATOS 3.11.2）；
