@@ -274,3 +274,32 @@ Requirements of that specification that concern OpenSesame authoring (planning f
 experiment build, `.osexp` saving, inline templates, stage guide) are not carried over: they belong to the
 per-type toolset. Deployment behaviour that `jatos-study` already states (in-place update, component pairing,
 study input, large content change, locked study) is not repeated here.
+
+Sources, requirement by requirement (names on the right are requirements of `opensesame-osweb-mcp`'s
+`mcp-interface`):
+
+| Requirement here | Source | Where this toolset differs |
+|---|---|---|
+| Tool names are verb_noun from an allowed verb set | `mcp-interface` "Tool naming is verb_noun from the allowed verb set" | `delete` was added for `delete_jatos_study` and `delete_jatos_component` (owner's ruling, 2026-12-15; design D13). |
+| A successful call returns one structured object | `mcp-interface` "Success response shape" | that requirement words the shape as `{content:[{type:"text",text}], data:{}}`. The JATOS tools carried over from `opensesame-osweb-mcp` return a flat object, and the tools added here follow them; this requirement records the shape as it is. |
+| A tool handler never throws | `mcp-interface` "Error response shape — never throw" | none |
+| Every tool that talks to JATOS returns the JATOS fields | `mcp-interface` "JATOS tool response fields" and "JATOS results tools carry the JATOS response fields" | none |
+| A side effect is gated by a precondition inside the handler | `mcp-interface` "Side-effecting tools are gated by deterministic server-side preconditions" | the separate deletion capability is this toolset's (design D13). |
+| The absence of an endpoint is never a gate | `mcp-interface` "The absence of an endpoint is never a gate" | none |
+| Batch and session writes are excluded by policy | `mcp-interface` "Batch mutation is excluded by policy, not by the API surface" | See also `jatos-study` "Batch, batch-session and group-session state is read-only". |
+| A token need not enter the conversation and never reaches any output | `mcp-interface` "Credentials are runtime-supplied and never agent-readable" and "A resolved credential never reaches any output" | in `opensesame-osweb-mcp` only read-only tools resolve a credential. Here `import_jatos_study` and the delete tools resolve one as well (owner's ruling, 2026-12-15), always after their capability gate, which a resolved credential never replaces. |
+| Credential failures are distinguishable | `mcp-interface` "Credential resolution failures are distinguishable" | none |
+| Token validity is not inferred from an administrator-only endpoint | `mcp-interface` "JATOS REST quirks honored at the pinned API version" | none |
+| An overwrite or a delete requires an explicit target | `mcp-interface` "Deletes require an explicit, non-inferred target" and "Study deletion uses the plural studies endpoint" | this toolset has delete tools, limited to a study or component with no results (`jatos-study` "Only a study or component without results can be deleted"). |
+| Remote state-changing calls are audit-logged | `mcp-interface` "Remote state-changing calls are audit-logged" and "An authorized in-place update is audit-logged with what it kept" | the record also carries `credential_from` (argument, file, env or none) and the delete tools' events. |
+| A participant link is a study-code link for the batch described | `mcp-interface` "Participant run_url is a study-code link" | none |
+| Reading does not request a study code, and a deliberate null says so | `mcp-interface` "Batches and their active worker types are discoverable" and "A deliberately absent run_url says so" | here the rule also covers `list_jatos_results` and `export_jatos_results`, which take `with_run_url` (default false). |
+| Batches and their active worker types are discoverable | `mcp-interface` "Batches and their active worker types are discoverable" | none |
+| Result selectors are sent singly and checked by the tool | `mcp-interface` "JATOS result selectors are unioned, not intersected" | none |
+| The running server's build is inspectable | `mcp-interface` "The running server's build is inspectable" | none |
+| The server works under the launch method its configuration uses | `mcp-interface` "The server runs under the launch method its own configuration uses" | none |
+| Read-only context is a resource, and a workflow is a prompt | `mcp-interface` "Read-only context is exposed as Resources", "Resource URIs use a documented scheme and mime type", "Guided workflows are exposed as Prompts", "A results-download workflow is exposed as a Prompt" | none |
+| Loopback spellings name the same server | `mcp-interface` "Credential resolution failures are distinguishable" | none |
+
+The reasons for the `jatos-study` requirements are in `rationale.md`. Requirement text is kept under
+500 characters so that `openspec validate --strict` passes (task 1.3).

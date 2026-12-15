@@ -17,10 +17,10 @@
 ## 1. Spec（先於程式碼）
 - [x] 1.1 `jatos-study` ADDED：study 來源目錄的定義、身分、打包、檢查、分工界線（本 change 的 delta）
 - [x] 1.2 依 §0 的裁定修訂 delta（收編、study input、已轉換來源、uuid 配對、結果檔、CLI、身分對照、刪除皆已寫入）
-- [ ] 1.3 `openspec validate add-jatos-study-toolset --strict` 通過
-  （2026-12-15 以 openspec CLI 2.4.1 執行：不加 `--strict` 為 valid、沒有結構錯誤；`--strict` 未通過，
-  原因只有一種，28 條 requirement 的本文超過 500 字元的警告（`jatos-study` 17 條、`mcp-interface` 11 條）。
-  要通過須把理由段落移到 design.md 或拆條，屬於改寫規格本文，待決定是否值得做。）
+- [x] 1.3 `openspec validate add-jatos-study-toolset --strict` 通過
+  （2026-12-15，openspec CLI 2.4.1：`Change 'add-jatos-study-toolset' is valid`。為此把每條 requirement 的本文
+  收到 500 字元內：`jatos-study` 過長的條目拆成多條（20 條變 37 條，原有 scenario 全數保留，另加 3 個），
+  理由與證據移到 `rationale.md`；`mcp-interface` 的來源對照移到 design.md 的表格。）
 
 ## 2. 骨架
 - [x] 2.1 `jatos-mcp/pyproject.toml`（全 ASCII；Python 3.13；`mcp[cli]<2`、`httpx`；無 `opensesame-*`）
@@ -36,7 +36,7 @@
 - [x] 3.4 `get_jatos_study_url`、`list_jatos_batches`（study code；batch 唯讀）
 - [x] 3.5 `list_jatos_results`、`export_jatos_results`
 - [x] 3.6 `mcp-interface` 中與類型無關的要求逐條搬入本目錄的 `specs/`，每條標明來源
-  （2026-12-15：`specs/mcp-interface/spec.md` 共 19 條，每條有 **Source** 行並寫明與原規格不同之處：
+  （2026-12-15：`specs/mcp-interface/spec.md` 共 19 條，來源與差異逐條列在 design.md 的對照表（共 20 條，loopback 一條自憑證失敗條拆出）：
   動詞多了 `delete`、成功回應是扁平物件、匯入與刪除工具也可解析憑證、讀取類工具預設不取 study code。
   未搬入：OpenSesame 編寫相關各條（planning form、mapping、build_experiment_from_form、`.osexp` 儲存、
   inline template、stage guide）；已由 `jatos-study` 表述的部署行為不重複。內容只有規則，沒有主機名稱與資料。）
