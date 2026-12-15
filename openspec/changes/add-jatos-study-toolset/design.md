@@ -265,3 +265,12 @@ study uuid 相同＝同一個 study，直接覆蓋；component uuid 屬於別的
 - 已知限制：筆數檢查與 DELETE 之間開始作答的受試者看不到，所以不要刪連結仍在流通的 study。
 - batch 與 batch session 仍無任何寫入或刪除工具（D7 不變）。
 
+## The `mcp-interface` delta (task 3.6)
+
+The requirements in `specs/mcp-interface/spec.md` are the script-type-agnostic part of the `mcp-interface` specification of
+`opensesame-osweb-mcp`, restated for this toolset's tool names (task 3.6). Each one ends with a **Source**
+line naming the requirement it was carried over from, and says where this toolset deliberately differs.
+Requirements of that specification that concern OpenSesame authoring (planning form, mapping table,
+experiment build, `.osexp` saving, inline templates, stage guide) are not carried over: they belong to the
+per-type toolset. Deployment behaviour that `jatos-study` already states (in-place update, component pairing,
+study input, large content change, locked study) is not repeated here.

@@ -37,8 +37,11 @@ The import tool was generalised rather than ported, so the deferred tests were r
 study source directory in `tests/test_import_jatos_study.py` instead of copied. Behaviour covered
 there: capability gate, overwrite gate (missing and mismatched id), fail-closed pre-flight, in-place
 update without DELETE, study-code link and null link, URL normalisation, JATOS error body, missing
-id resolved by uuid, `ok` never true without a study id, audit and token redaction, no credential
-resolution in import. Not carried over because they are OSWeb- or OpenSesame-specific:
+id resolved by uuid, `ok` never true without a study id, audit and token redaction.
+One behaviour was reversed on purpose: `test_import_study_does_not_resolve_credentials` has no
+counterpart, because import now resolves an omitted token (owner's ruling, 2026-12-15); the tests
+`test_omitted_token_is_resolved_from_the_environment` and
+`test_resolving_a_token_does_not_open_the_deploy_gate` hold the new rule. Not carried over because they are OSWeb- or OpenSesame-specific:
 `test_varscan_path_works_in_script_mode` and the four `osexp://` resource tests.
 
 The original names, for reference:

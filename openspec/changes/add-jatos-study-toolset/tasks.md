@@ -10,12 +10,17 @@
 - [x] 0.2 存放處：fork `SCgeeker/JATOS-MCP-dev` 的新分支（使用者，2026-12-14）
 - [x] 0.3 授權：比照 JATOS parent repo，採 **Apache-2.0**（使用者，2026-12-14；design D8）
 - [x] 0.4 CLI 第一版**不提供**部署指令（使用者同意，2026-12-14；design D6）
-- [ ] 0.5 確認 design D1（以 `.jas` 為交接介面）、D3（接線檢查為警告）、D5（`build_id` 放 `studyInput`）
+- [x] 0.5 確認 design D1（以 `.jas` 為交接介面）、D3（接線檢查為警告）、D5（`build_id` 放 `studyInput`）：
+      三項維持原方向並各補一項修正（收編、偵測規則、study input 歸來源），使用者 2026-12-14 同意合併 PR #1／#2
+      與第 4 步時採納，並經本機 JATOS 驗證；評估見 https://claude.ai/artifact/3udthx5j6gge7s2W37NLpz
 
 ## 1. Spec（先於程式碼）
 - [x] 1.1 `jatos-study` ADDED：study 來源目錄的定義、身分、打包、檢查、分工界線（本 change 的 delta）
-- [ ] 1.2 依 §0 的裁定修訂 delta
-- [ ] 1.3 `openspec validate add-jatos-study-toolset --strict` 通過（需要 openspec CLI；本次未執行）
+- [x] 1.2 依 §0 的裁定修訂 delta（收編、study input、已轉換來源、uuid 配對、結果檔、CLI、身分對照、刪除皆已寫入）
+- [ ] 1.3 `openspec validate add-jatos-study-toolset --strict` 通過
+  （2026-12-15 以 openspec CLI 2.4.1 執行：不加 `--strict` 為 valid、沒有結構錯誤；`--strict` 未通過，
+  原因只有一種，28 條 requirement 的本文超過 500 字元的警告（`jatos-study` 17 條、`mcp-interface` 11 條）。
+  要通過須把理由段落移到 design.md 或拆條，屬於改寫規格本文，待決定是否值得做。）
 
 ## 2. 骨架
 - [x] 2.1 `jatos-mcp/pyproject.toml`（全 ASCII；Python 3.13；`mcp[cli]<2`、`httpx`；無 `opensesame-*`）
@@ -30,7 +35,11 @@
 - [x] 3.3 `get_jatos_status`、`list_jatos_studies`
 - [x] 3.4 `get_jatos_study_url`、`list_jatos_batches`（study code；batch 唯讀）
 - [x] 3.5 `list_jatos_results`、`export_jatos_results`
-- [ ] 3.6 `mcp-interface` 中與類型無關的要求逐條搬入本目錄的 `specs/`，每條標明來源
+- [x] 3.6 `mcp-interface` 中與類型無關的要求逐條搬入本目錄的 `specs/`，每條標明來源
+  （2026-12-15：`specs/mcp-interface/spec.md` 共 19 條，每條有 **Source** 行並寫明與原規格不同之處：
+  動詞多了 `delete`、成功回應是扁平物件、匯入與刪除工具也可解析憑證、讀取類工具預設不取 study code。
+  未搬入：OpenSesame 編寫相關各條（planning form、mapping、build_experiment_from_form、`.osexp` 儲存、
+  inline template、stage guide）；已由 `jatos-study` 表述的部署行為不重複。內容只有規則，沒有主機名稱與資料。）
 - [x] 3.7 搬來的測試在新套件內全綠：**78 passed、4 skipped**（基準，2026-12-14；合成 fixture 加入後 4 個 skip 轉為通過）。
       4 個 skip 需要 `jatos_results_drm.zip`（真機擷取的結果檔，留在私有來源 repo，不進這個公開 fork）；
       呼叫 `jatos_import_study` 的 25 個測試延到 §6，清單見 `tests/PORTING.md`。
@@ -69,8 +78,9 @@
 - [x] 6.6a `check_jatos_study_input`：匯入前比對伺服器與來源的 studyInput，可 `write_back`（只發 GET）
 - [x] 6.6b `import_jatos_study` 的 pre-flight 比對 study input，有差異須 `confirm_study_input_change=True`；
       study input 不再列入「線上設定保留」（它屬於來源）
-- [ ] 6.7 opensesame-mcp 延後的 25 個部署測試：行為已由 6.1 的新測試涵蓋，對照表見 `tests/PORTING.md`；
-      OSWeb 專屬的（orig.osexp 比對、cycle 數）不搬
+- [x] 6.7 opensesame-mcp 延後的 25 個部署測試：行為已由 6.1 的新測試涵蓋，逐項對照見 `tests/PORTING.md`
+      「Deferred tests: how they were covered」；OSWeb 專屬的（orig.osexp 比對、cycle 數、`osexp://` 資源）不搬。
+      其中一項行為依 2026-12-15 的裁定反轉：匯入現在會解析憑證（對照表已註明）
 
 ## 7. 取回資料的擴充
 - [x] 7.1 結果資料不假設格式：`export_jatos_result_files` 原樣寫出每筆 component result 的 data.txt，附 metadata.json 與索引
@@ -109,8 +119,10 @@
 - [ ] 8b.11 路徑前綴檢查只有模擬伺服器測試（手邊沒有帶前綴的 JATOS）
 
 ## 9. 驗收（需要人開部署閘、本機 JATOS）
-- [ ] 9.1 四個官方範例：`check` 零錯誤 → `build` → `import`（全新）→ 受試連結可開啟
-- [ ] 9.2 其中一個改動後再次 `import`（就地更新）：study id、連結、既有結果不變
+- [x] 9.1 官方範例：`check` 零錯誤 → `build` → `import`（全新）。由 9.5 的 42 個範例涵蓋（本機 JATOS 3.11.2）；
+      回應皆帶 study code 連結。「連結在瀏覽器中可開啟並作答」併入 9.3
+- [x] 9.2 再次 `import`（就地更新）：study id、uuid、component 不變（9.5，42 個範例）；
+      既有結果不變另以真實資料確認（結果 65／66，sha256 相同）
 - [ ] 9.3 人工作答一次後 `export_jatos_results` 取回該筆資料
 - [x] 9.4 更新 `jatos-mcp/README.md` 的狀態與用法
 - [x] 9.5 泛化後的 `import_jatos_study` 已在本機 JATOS 3.11.2 實測（2026-12-15，28bc9e7）：jatos.org 46 個官方範例中
