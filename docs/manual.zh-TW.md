@@ -1,5 +1,7 @@
 # jatos-mcp 使用手冊
 
+[English](manual.en.md)
+
 jatos-mcp 讓 AI 用戶端（Claude、其他支援 MCP 的 agent）替研究者把 study 打包、檢查、部署到 JATOS，並把資料取回來。
 它適用任何能在 JATOS 上執行的 study：OSWeb、lab.js、jsPsych、PsychoPy、SurveyJS、遊戲或手寫的 HTML。
 
@@ -39,7 +41,15 @@ jatos-mcp 讓 AI 用戶端（Claude、其他支援 MCP 的 agent）替研究者�
 
 ## 2. 安裝與啟動
 
-需要 Python 3.10 以上與 [uv](https://docs.astral.sh/uv/)。
+需要 Python 3.10 以上與 [uv](https://docs.astral.sh/uv/)。jatos-mcp 比照 JATOS，從 GitHub repo 發佈，不在 PyPI：
+
+```bash
+uv tool install git+https://github.com/SCgeeker/jatos-mcp   # 安裝 jatos-mcp 與 jatos-cli
+uv tool dir --bin                                           # 兩個指令所在的資料夾
+uv tool upgrade jatos-mcp                                   # 日後更新
+```
+
+要改程式或跑測試時，改從原始碼安裝：
 
 ```bash
 git clone https://github.com/SCgeeker/jatos-mcp.git
@@ -48,16 +58,17 @@ uv sync
 uv run pytest            # 選用：確認環境正常
 ```
 
+不想自己動手的話，見 2.3 節，請本機的 AI agent 代為安裝。
+
 ### 2.1 接上 MCP 用戶端
 
-在 MCP 用戶端的設定檔（Claude Code 是專案根目錄的 `.mcp.json`，Claude Desktop 是 `claude_desktop_config.json`）加入：
+`command` 填 `uv tool dir --bin` 資料夾裡 `jatos-mcp` 的完整路徑（Windows 是 `jatos-mcp.exe`）：桌面 app 不一定看得到 shell 的 PATH。在 MCP 用戶端的設定檔（Claude Code 是專案根目錄的 `.mcp.json`，Claude Desktop 是 `claude_desktop_config.json`）加入：
 
 ```json
 {
   "mcpServers": {
     "jatos": {
-      "command": "uv",
-      "args": ["run", "--directory", "/path/to/jatos-mcp", "python", "src/jatos_mcp/server.py"],
+      "command": "/full/path/to/jatos-mcp",
       "env": {
         "JATOS_CREDENTIALS_FILE": "/path/to/jatos_tokens.txt"
       }
@@ -65,6 +76,9 @@ uv run pytest            # 選用：確認環境正常
   }
 }
 ```
+
+從原始碼執行時，把 `command`／`args` 換成 `"uv"`、`["run", "--directory", "/path/to/jatos-mcp", "jatos-mcp"]`。
+Claude Code 也可以用指令註冊：`claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=/path/to/jatos_tokens.txt -- /full/path/to/jatos-mcp`。
 
 `JATOS_ALLOW_DEPLOY` 與 `JATOS_ALLOW_DELETE` 先不要放，需要時再依第 4 節開啟。
 
@@ -75,12 +89,14 @@ uv run pytest            # 選用：確認環境正常
 命令列提供檢查、打包與所有唯讀操作，**沒有部署與刪除指令**。這是刻意的：環境變數閘在命令列上，有 shell 的 agent 可以自己在同一行設好再呼叫，等於沒有閘。
 
 ```bash
-uv run python src/jatos_mcp/cli.py --help
-uv run python src/jatos_mcp/cli.py check  ./my-study
-uv run python src/jatos_mcp/cli.py build  ./my-study --out ./dist/my-study.jzip
-uv run python src/jatos_mcp/cli.py status --url http://localhost:9000
-uv run python src/jatos_mcp/cli.py results --url https://jatos.example.org 1234
+jatos-cli --help
+jatos-cli check  ./my-study
+jatos-cli build  ./my-study --out ./dist/my-study.jzip
+jatos-cli status --url http://localhost:9000
+jatos-cli results --url https://jatos.example.org 1234
 ```
+
+`jatos-cli` 是以 `uv tool install` 安裝的指令；在原始碼目錄裡則是 `uv run jatos-cli`。
 
 | 指令 | 對應工具 |
 |---|---|
@@ -88,6 +104,40 @@ uv run python src/jatos_mcp/cli.py results --url https://jatos.example.org 1234
 | `check-identity`、`check-input` | `check_jatos_study_identity`、`check_jatos_study_input` |
 | `status`、`studies`、`url`、`batches` | `get_jatos_status`、`list_jatos_studies`、`get_jatos_study_url`、`list_jatos_batches` |
 | `results`、`export-results`、`export-files`、`export-study` | `list_jatos_results`、`export_jatos_results`、`export_jatos_result_files`、`export_jatos_study` |
+
+### 2.3 請本機的 AI agent 代為安裝
+
+把下面這段 prompt 貼給能在您電腦上執行指令的 AI agent（Claude Code，或有 shell 的 Claude Desktop 等）。它會安裝套件、把 server 註冊到您的 MCP 用戶端、建立憑證檔範本並確認連線。
+
+```text
+請從 https://github.com/SCgeeker/jatos-mcp 在這台電腦上安裝 jatos-mcp MCP server，
+並接到我使用的 MCP 用戶端。依下列步驟進行，每一步都回報結果。
+
+1. 確認已安裝 uv（`uv --version`）。沒有的話，用官方安裝程式安裝
+   （https://docs.astral.sh/uv/getting-started/installation/），再開一個新的 shell。
+2. 從 GitHub 安裝套件：
+   `uv tool install git+https://github.com/SCgeeker/jatos-mcp`
+3. 用 `uv tool dir --bin` 找出指令安裝的資料夾，確認 `<該資料夾>/jatos-cli --help` 能執行。
+   下面的 <指令> 請用 `<該資料夾>/jatos-mcp` 的完整路徑（Windows 是 `jatos-mcp.exe`），
+   因為桌面 app 不一定看得到 shell 的 PATH。
+4. 先問我用哪一個 MCP 用戶端，再註冊這個 server：
+   - Claude Code：`claude mcp add jatos --scope user -e JATOS_CREDENTIALS_FILE=<檔案> -- <指令>`
+   - Claude Desktop 或其他用戶端：在設定檔的 "mcpServers" 下加入
+     "jatos": {"command": "<指令>", "args": [], "env": {"JATOS_CREDENTIALS_FILE": "<檔案>"}}
+5. <檔案> 請問我 JATOS 憑證檔的路徑。我沒有的話，在 ~/.jatos-mcp/tokens.txt 建一個範本，
+   格式如下，token 由我自己填：
+       - lab
+         url: https://my-jatos-server.example.org
+         jap_PASTE_YOUR_TOKEN_HERE
+   不要叫我把 token 貼進對話，也不要顯示、複製或記錄任何 token。
+6. 不要設定 JATOS_ALLOW_DEPLOY 或 JATOS_ALLOW_DELETE。這兩道閘由我自己開。
+7. 請我重新啟動 MCP 用戶端。重啟後呼叫工具 get_jatos_status，帶入我的伺服器網址，
+   回報 API 版本與看得到的 study 數。
+
+日後更新：`uv tool upgrade jatos-mcp`。
+```
+
+這段 prompt 刻意做到三件事：token 由您自己填進憑證檔，不經過對話；agent 不碰部署閘與刪除閘；最後以 `get_jatos_status` 確認裝好了。英文版在 [README](../README.md#let-an-ai-agent-on-your-computer-install-it)。
 
 ## 3. 連線與憑證
 
@@ -369,6 +419,7 @@ id 與 uuid 都要給，而且必須指向伺服器上的同一個對象。結�
 - **身分比對只看得到 token 使用者是成員的 study。** 別的使用者的 study 撞號時，要到 JATOS 匯入那一步才會發現。
 - **帶網址路徑前綴的伺服器**：用絕對路徑載入 `jatos.js` 的 study 會被拒絕；其餘功能已在 `/lab/` 前綴下實測。
 - **群組 study** 可以打包、部署與取回資料，但沒有在多位受試者同時作答的情況下實測過。
+- **不直接編輯 study 與 batch 屬性。** batch 屬性（worker type、人數上限、batchInput 等）依政策唯讀（design D7）；study 的六項線上設定（`endRedirectUrl`、`studyEntryMsg`、comments、linearStudy、allowPreview、groupStudy）在匯入時保留，其他 study 屬性只能經由來源 `.jas` 匯入改變。這些請在 JATOS 網頁上修改。JATOS REST API 1.1.0 其實提供 PATCH 端點（`/studies/{id}/properties`、`/batches/{id}`），這是 jatos-mcp 自己的設計選擇，不是 JATOS 的限制。
 - **靜態檢查不等於執行期驗證**，見 7.2 節。
 
 ## 附錄 A：study 來源目錄

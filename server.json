@@ -1,0 +1,49 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.SCgeeker/jatos-mcp",
+  "title": "JATOS",
+  "description": "Package, check and deploy studies to a JATOS server and retrieve their results.",
+  "repository": {
+    "url": "https://github.com/SCgeeker/jatos-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "jatos-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "JATOS_CREDENTIALS_FILE",
+          "description": "Path to a file of JATOS server blocks (name, url, token) so tokens never enter the conversation",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "filepath"
+        },
+        {
+          "name": "JATOS_TOKEN",
+          "description": "Fallback JATOS API token",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "JATOS_ALLOW_DEPLOY",
+          "description": "Set to 1 by a person to enable import_jatos_study; leave unset otherwise",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "JATOS_ALLOW_DELETE",
+          "description": "Set to 1 by a person to enable deleting studies or components without results",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

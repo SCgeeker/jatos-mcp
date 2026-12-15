@@ -215,7 +215,6 @@ JATOS 1.1.0 可經 REST 完整讀寫 batch 與 session；不提供寫入工具�
 ## D12 身分對照：兩個方向併成一份報告（2026-12-15，csc 裁定採納）
 
 來源：本機驗收（46 個官方範例）與「D1／D3／D5 對照原生工具」評估的交互參照。
-文件：https://claude.ai/artifact/AgrsL2W3AYRjPso7Xzj3Xj
 
 JATOS 匯入時對三種 uuid 的處理不一致（`ImportExportService`、資料模型）：
 study uuid 相同＝同一個 study，直接覆蓋；component uuid 屬於別的 study＝上傳後 403
