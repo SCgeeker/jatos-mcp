@@ -1,0 +1,71 @@
+# jatos-mcp — JATOS 的 AI client 工具集（MCP／CLI）
+
+[English](README.md)
+
+> **狀態：打包、檢查、部署、取回資料四項都已實作，測試全數通過。**
+> 泛化後的部署工具尚未在真實 JATOS 上驗收（tasks 9.5）。進度見
+> [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)。
+> 授權：Apache-2.0（見本目錄 `LICENSE`）。
+
+```bash
+cd jatos-mcp
+uv sync
+uv run pytest
+uv run python src/jatos_mcp/server.py            # MCP server（stdio）
+uv run python src/jatos_mcp/cli.py --help        # 命令列（不含部署）
+```
+
+| MCP 工具 | 作用 | 會改動伺服器 |
+|---|---|---|
+| `check_jatos_study`、`build_jatos_study` | 靜態檢查；打包（可收編原生匯出） | 否 |
+| `import_jatos_study` | 部署：全新匯入或就地更新 | **是**（須人開 `JATOS_ALLOW_DEPLOY`） |
+| `check_jatos_study_input`、`check_jatos_study_identity`、`export_jatos_study` | 匯入前比對 study input；比對身分（uuid 撞號、同名、鎖定、遺留的 component）；下載 study 的 JATOS 匯出 | 否 |
+| `delete_jatos_study`、`delete_jatos_component` | 刪除**沒有結果**的 study 或 component | **是**（須人開 `JATOS_ALLOW_DELETE`，與部署閘各自獨立） |
+| `get_jatos_status`、`list_jatos_studies`、`get_jatos_study_url`、`list_jatos_batches` | 連線、清單、受試連結、batch | 否 |
+| `list_jatos_results`、`export_jatos_results`、`export_jatos_result_files` | 結果探索；攤平成 CSV；原樣取回資料與上傳檔案 | 否 |
+
+部署只接受**已轉換的 study 來源目錄**：原生匯出（lab.js、jsPsych Builder、OSWeb…）請先用
+`build_jatos_study(adopt_from=…)` 收編，否則會被拒絕。命令列沒有部署與刪除指令，是刻意的（design D6）。
+
+來源的 uuid 若與伺服器上**另一個** study 撞號（複製來的來源、拿範例當起點），匯入會在上傳前被拒絕；
+以 `build_jatos_study(new_identity=True)` 給來源新的身分。刪除只限沒有結果的對象，有一筆結果就拒絕（design D12、D13）。
+
+本目錄存放在 JATOS 原始碼 fork 的 `claude/project-thread-p6nmbp` 分支上，
+與 JATOS 本體（Scala／Java，sbt 建置）**互不相依**：不進 `build.sbt`、不改 `app/`、`modules/`、`conf/`。
+fork 內的 `jatos-api.yaml` 與 `modules/gui/conf/gui.routes` 是本工具集查證端點的權威依據。
+
+## 它做什麼
+
+對**任何**能在 JATOS 上執行的 study（一份以上載入 `jatos.js` 的 HTML component ＋ assets），提供四件事：
+
+| 能力 | 說明 |
+|---|---|
+| 打包 | study 來源目錄 → `.jzip` |
+| 檢查 | 上線前的靜態檢查（manifest、檔案、`jatos.js` 接線） |
+| 部署 | 匯入 JATOS；既有 study 就地更新；受人控管的部署閘 |
+| 取回資料 | 結果探索、結果資料與上傳檔案的匯出 |
+
+## 它不做什麼
+
+- **不產生腳本、不測試腳本的任務邏輯。** 各種腳本（OpenSesame/OSWeb、jsPsych、SurveyJS、遊戲…）的
+  生成與測試由**各自的工具集**負責，例如 [`opensesame-osweb-mcp`](https://github.com/SCgeeker/opensesame-osweb-mcp)。
+  那些工具集的產出是一個 study 來源目錄，交給本工具集部署。
+- **不提供 batch／session 寫入工具**（沿用 `opensesame-osweb-mcp` 的政策；是選擇不做，不是做不到）。
+- **不修改 JATOS 本體。**
+
+## 已知限制
+
+- **帶網址路徑前綴的 JATOS（`jatos.urlBasePath`）**：以絕對路徑 `/assets/javascripts/jatos.js` 載入函式庫的 study
+  在這類伺服器上載不到函式庫（實測回 404），`import_jatos_study` 會在發出任何請求之前拒絕，請改用相對路徑
+  `jatos.js`。匯入、作答、取回結果與就地更新已在帶 `/lab/` 前綴的 JATOS 3.11.3 上實測。
+- **放在 assets 子資料夾裡的 component 頁面仍要寫 `jatos.js`**，不要寫 `../jatos.js`：JATOS 把每個 component 都放在
+  `/publix/<study result>/<component uuid>/start` 提供，往上一層會回 404。`check_jatos_study` 會對這種寫法提出警告（`JATOS_JS_PARENT_PATH`）。
+- 已驗證的 JATOS 版本是 3.11.2（完整驗收）與 3.11.3（前綴測試），REST API 皆為 1.1.0。
+
+## 文件
+
+- [`openspec/project.md`](openspec/project.md) — 專案脈絡、版本目標、與其他工具集的分工
+- [`openspec/changes/add-jatos-study-toolset/proposal.md`](openspec/changes/add-jatos-study-toolset/proposal.md) — 為什麼、改什麼、待裁定事項
+- [`openspec/changes/add-jatos-study-toolset/design.md`](openspec/changes/add-jatos-study-toolset/design.md) — 設計決定與理由
+- [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md) — 任務清單
+- [`openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md) — 規範 delta
