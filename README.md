@@ -51,6 +51,14 @@ fork 內的 `jatos-api.yaml` 與 `modules/gui/conf/gui.routes` 是本工具集�
 - **不提供 batch／session 寫入工具**（沿用 `opensesame-osweb-mcp` 的政策；是選擇不做，不是做不到）。
 - **不修改 JATOS 本體。**
 
+## 已知限制
+
+- **帶網址路徑前綴的 JATOS（`jatos.urlBasePath`）**：唯讀工具已在真實的 JATOS 3.11.2 上以帶前綴的網址驗證；
+  `import_jatos_study` 對這類伺服器的匯入只經過模擬伺服器測試，尚未在真實伺服器上實際匯入。以絕對路徑
+  `/assets/javascripts/jatos.js` 載入函式庫的 study 在這類伺服器上載不到函式庫（實測回 404），匯入時會被拒絕，
+  請改用相對路徑 `jatos.js`。
+- 已驗證的 JATOS 版本是 3.11.2（REST API 1.1.0）。
+
 ## 文件
 
 - [`openspec/project.md`](openspec/project.md) — 專案脈絡、版本目標、與其他工具集的分工
