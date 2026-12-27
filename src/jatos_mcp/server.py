@@ -1041,6 +1041,9 @@ def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
     source index to inherit from, or null = new component). If source_dir has no .jas yet it is
     created once (from the export's .jas, filling missing uuids; or for a folder without .jas
     from components=[{"title", "html_file_path"}] or its only HTML file, titled study_title).
+    adopt.study_uuid_differs is true when the export's study uuid is not the source's, and
+    adopt.notes then shows both uuids and titles: normal for lab.js and jsPsych Builder, but for
+    OpenSesame/OSWeb it means the wrong export. Show it to the user before importing.
     seed_from: on that FIRST adoption of a study that is ALREADY on a JATOS server, the study's
     JATOS export (.jzip from export_jatos_study). The source then starts with the online study
     uuid, component uuids, study input and batches; without it the first import adds new

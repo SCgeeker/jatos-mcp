@@ -279,6 +279,10 @@ build_jatos_study(source_dir="./my-study", adopt_from="./exports/my-study-v3.jzi
   exported component; `null` means a new component).
 - Adoption **rewrites the source directory**; the old version stays in `<source>.adopt-backup/`. A result
   with errors is not swapped in.
+- When the export's study uuid is not the source's, the result has `adopt.study_uuid_differs: true` and
+  `adopt.notes` shows both uuids and titles. That is normal for lab.js and jsPsych Builder, which change the
+  uuid on every export; OpenSesame/OSWeb keeps its uuid, so there it means **the wrong export was given**. The
+  source keeps its own title, so the title comparison at import cannot see it: check before importing.
 
 **The study is already on JATOS** (for example published earlier with OSWeb's "Publish to JATOS"): the first
 adoption must be based on the online version, or the next import adds a component and makes the online one

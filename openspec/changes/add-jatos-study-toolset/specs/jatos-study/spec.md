@@ -90,6 +90,22 @@ be changed only if the merged study has no errors.
 - WHEN the source's study input is `{"conditions":["a","b"]}` and the export's is null
 - THEN after adoption the source's study input SHALL be `{"conditions":["a","b"]}`
 
+### Requirement: Adoption reports an export whose study uuid differs from the source's
+
+When the export carries a study uuid that is not the source's, adoption SHALL succeed, SHALL set
+`study_uuid_differs` to true and SHALL add a note with both uuids and both titles. The source keeps its uuid and
+title, so the import gates cannot detect that another study's export was adopted.
+
+#### Scenario: Another study's export is adopted
+
+- WHEN the source holds study uuid S titled "A", and an export with study uuid T titled "B" is adopted
+- THEN the result SHALL report `study_uuid_differs: true` and a note naming S, "A", T and "B"
+
+#### Scenario: The same study's export is adopted
+
+- WHEN the export's study uuid is the source's
+- THEN the result SHALL report `study_uuid_differs: false` and no such note
+
 ### Requirement: Adoption pairs components by position or by an explicit mapping
 
 Adoption SHALL pair the export's components with the source's by position. When the counts differ but the

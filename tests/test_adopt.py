@@ -265,3 +265,39 @@ def test_study_title_refused_for_existing_source(tmp_path):
     r = build_jatos_study(str(src), str(tmp_path / "o.jzip"), adopt_from=str(native_export(tmp_path / "v.jzip")),
                           study_title="Other")
     assert r["ok"] is False and "title is kept" in r["error"]
+
+
+# ── an export of another study is reported ───────────────────────────────────
+
+OTHER_STUDY = "99999999-9999-4999-8999-999999999999"
+
+
+def test_export_of_another_study_is_reported(tmp_path):
+    src = make_source(tmp_path / "src")
+    r = build_jatos_study(str(src), str(tmp_path / "o.jzip"), adopt_from=str(
+        native_export(tmp_path / "e.jzip", title="Another task", study_uuid=OTHER_STUDY)))
+    assert r["ok"] is True, r                              # a note, not a refusal (lab.js)
+    assert r["adopt"]["study_uuid_differs"] is True
+    note = next(n for n in r["adopt"]["notes"] if OTHER_STUDY in n)
+    for part in (STUDY_UUID, "Another task", "Minimal study"):
+        assert part in note
+    assert "DIFFERENT study uuid" in r["summary"]
+
+
+def test_export_of_the_same_study_is_not_reported(tmp_path):
+    src = make_source(tmp_path / "src")
+    r = build_jatos_study(str(src), str(tmp_path / "o.jzip"), adopt_from=str(
+        native_export(tmp_path / "e.jzip", study_uuid=STUDY_UUID.upper())))
+    assert r["ok"] is True, r
+    assert r["adopt"]["study_uuid_differs"] is False and r["adopt"]["notes"] == []
+    assert "DIFFERENT" not in r["summary"]
+
+
+def test_export_without_a_study_file_is_not_reported(tmp_path):
+    src = make_source(tmp_path / "src")
+    folder = tmp_path / "plain"
+    folder.mkdir()
+    (folder / "index.html").write_text(WIRED_HTML)
+    r = build_jatos_study(str(src), str(tmp_path / "o.jzip"), adopt_from=str(folder))
+    assert r["ok"] is True, r
+    assert r["adopt"]["study_uuid_differs"] is False

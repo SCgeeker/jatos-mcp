@@ -232,6 +232,7 @@ build_jatos_study(source_dir="./my-study", adopt_from="./exports/my-study-v3.jzi
 - 匯出提供 assets 與每個 component 的 `htmlFilePath`、標題、componentInput；來源保有 uuid、標題、`dirName`、studyInput、batch 與其他設定。
 - component 依位置配對，數量不同時給 `component_map`（每個匯出 component 對應的來源索引，`null` 代表新 component）。
 - 收編會**改寫來源目錄**，舊版留在 `<source>.adopt-backup/`。結果有錯誤時不會換入。
+- 匯出檔的 study uuid 與來源不同時，結果的 `adopt.study_uuid_differs` 為 `true`，`adopt.notes` 列出兩邊的 uuid 與標題。lab.js 與 jsPsych Builder 每次匯出都換 uuid，屬正常；OpenSesame／OSWeb 會沿用 uuid，所以代表**拿錯了匯出檔**。來源會保留自己的標題，匯入時的標題比對看不出來，請在匯入前確認。
 
 **這個 study 已經在 JATOS 上了**（例如之前用 OSWeb 的「Publish to JATOS」發布過）：第一次收編要以線上版為底，否則下次匯入會多出一個 component、把線上那個轉成 inactive。
 

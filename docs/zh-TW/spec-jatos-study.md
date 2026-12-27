@@ -89,6 +89,21 @@ component uuid 必須互不相同。`build_jatos_study` 與 `import_jatos_study`
 - 當來源的 study input 是 `{"conditions":["a","b"]}`，而匯出的是 null
 - 則收編後來源的 study input 必須是 `{"conditions":["a","b"]}`
 
+### 要求：匯出檔的 study uuid 與來源不同時，收編會回報
+
+匯出檔帶有的 study uuid 不是來源的 uuid 時，收編必須成功，必須把 `study_uuid_differs` 設為 true，並必須附上一則
+列出兩邊 uuid 與標題的說明。來源會保留自己的 uuid 與標題，所以匯入的各道閘無法察覺收編的是另一個 study 的匯出。
+
+#### 情境：收編了另一個 study 的匯出
+
+- 當來源持有 study uuid S、標題「A」，而收編一份 study uuid 為 T、標題「B」的匯出
+- 則結果必須回報 `study_uuid_differs: true`，並附上列出 S、「A」、T 與「B」的說明
+
+#### 情境：收編同一個 study 的匯出
+
+- 當匯出檔的 study uuid 就是來源的 uuid
+- 則結果必須回報 `study_uuid_differs: false`，且沒有這則說明
+
 ### 要求：收編依位置或明示對應配對 component
 
 收編必須依位置配對匯出與來源的 component。數量不同、但匯出的數量等於來源中 active component 的數量時，

@@ -58,6 +58,8 @@
   component 依位置配對、數量不同需 `component_map`；無 `.jas` 時一次性建立（`tests/test_adopt.py`）
 - [x] 4.5b 本機實測回饋：第一次 adopt 可 `seed_from` 線上 study 的 JATOS 匯出（新增唯讀 `export_jatos_study`）；
   單一目錄名與 `dirName` 不同改為警告、打包時寫在 `dirName/` 下（`tests/test_seed_and_study_input.py`）
+- [x] 4.5c 收編時匯出檔的 study uuid 與來源不同就回報（`adopt.study_uuid_differs` 與說明），不拒絕：
+  lab.js 與 jsPsych Builder 每次匯出都換 uuid（csc 同意，2026-12-28；單元測試，未動伺服器）
 - [x] 4.6 以真實原生匯出驗收 adopt——本機 JATOS 3.11.2（127.0.0.1:9000）實測，2026-12-14，產物不入公開庫：
   OSWeb（study 193，seed_from＋就地更新，component 4→4）、jsPsych Builder 4.4.0（`DIRNAME_MISMATCH` 為警告、打包在 `experiment_0.1.0/`）、
   lab.js builder（使用者自己的匯出，study 206）：check 零錯誤、adopt 保留身分、匯入與覆蓋維持 id／uuid／component、打包位元組可重現。

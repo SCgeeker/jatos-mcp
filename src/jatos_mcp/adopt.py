@@ -312,6 +312,25 @@ FIRST_ADOPT_ONLINE_NOTE = (
     "the study's JATOS export (export_jatos_study), so the source starts with the online identity.")
 
 
+def _different_study_note(src_data: dict, exp_jas: dict | None) -> str | None:
+    """A note when the export's study uuid is not the source's; None when it is, or is unknown.
+
+    The merge keeps the source's uuid and title, so nothing later (the import gates included) can
+    tell that another experiment's export was adopted.  Not a refusal: some builders write a new
+    uuid on every export, so for them a difference is normal.
+    """
+    exp_data = (exp_jas or {}).get("data", {})
+    exp_uuid, src_uuid = exp_data.get("uuid"), src_data.get("uuid")
+    if not exp_uuid or not src_uuid or str(exp_uuid).lower() == str(src_uuid).lower():
+        return None
+    return (f"CHECK THAT THIS IS THE RIGHT EXPORT: its study uuid ({exp_uuid}, title "
+            f"{exp_data.get('title')!r}) differs from the source's ({src_uuid}, title "
+            f"{src_data.get('title')!r}). Expected for lab.js and jsPsych Builder, which write a new "
+            "uuid on every export. OpenSesame/OSWeb keeps its uuid, so there it means the export "
+            "belongs to another study, and importing this source would replace the content of "
+            f"{src_data.get('title')!r}. The source's uuid and title are kept.")
+
+
 def _load_seed(seed_path: Path, work: Path) -> StudySource:
     """A JATOS export of the online study, used as the starting source (identity from the server)."""
     seed_dir = _unpack_export(seed_path, work, "seed")
@@ -387,13 +406,6 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
                                    "from the online study.")
             base = _load_seed(Path(seed_from), work)
             report["seeded_from"] = str(seed_from)
-            exp_uuid = (exp_jas or {}).get("data", {}).get("uuid")
-            if exp_uuid and exp_uuid != base.data.get("uuid"):
-                report["notes"].append(
-                    f"The export's study uuid ({exp_uuid}) differs from the online study's "
-                    f"({base.data.get('uuid')}). Expected for lab.js and jsPsych Builder (new uuid per "
-                    "export); for OSWeb it means the export belongs to another study. The online uuid "
-                    "is kept.")
         if first_time and not seed_from:
             if exp_jas is not None:
                 jas = copy.deepcopy(exp_jas)
@@ -418,8 +430,12 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
             if study_title:
                 raise AdoptRefused("study_title is only used when the source is created; the source's "
                                    "title is kept. Edit it in the source .jas.")
+            different = _different_study_note(base.data, exp_jas)
             jas, pairing = _merged_jas(base, exp_jas, export_assets, component_map, components)
             report.update(pairing)
+            report["study_uuid_differs"] = different is not None
+            if different:
+                report["notes"].append(different)
             # a source made before identity was required (e.g. an old OSWeb export) gets it now, once
             report["identity_created"] = _fill_identity(jas)
             jas_name = base.jas_path.name

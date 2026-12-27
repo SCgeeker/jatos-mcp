@@ -84,6 +84,9 @@
 - [x] 4.5b Feedback from local testing: the first adopt can `seed_from` the online study's JATOS export
   (new read-only `export_jatos_study`); a single directory name different from `dirName` becomes a
   warning, and packaging writes under `dirName/` (`tests/test_seed_and_study_input.py`)
+- [x] 4.5c Adoption reports an export whose study uuid differs from the source's (`adopt.study_uuid_differs`
+  and a note) and does not refuse it: lab.js and jsPsych Builder write a new uuid on every export (agreed by
+  csc, 2026-12-28; unit tests, no server touched)
 - [x] 4.6 Accept adopt with real native exports: tested on local JATOS 3.11.2 (127.0.0.1:9000),
   2026-12-14, artifacts not put in the public repo: OSWeb (study 193, seed_from + in-place update,
   components 4→4), jsPsych Builder 4.4.0 (`DIRNAME_MISMATCH` is a warning, packaged under
