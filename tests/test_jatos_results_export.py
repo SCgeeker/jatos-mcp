@@ -116,7 +116,11 @@ def _expected(zip_bytes: bytes) -> dict:
             n = sum(1 for line in raw.splitlines() if line.strip() not in ("", "[", "]"))
         rows[rid] = rows.get(rid, 0) + n
         state[rid] = meta.get(rid, (None, None))[1]
-    return {"order": order, "rows": rows, "state": state, "meta": meta}
+    # 結果的權威集合是 metadata.json；沒有資料檔的結果也算（account-every-result-in-exports）
+    for rid, (_worker, st) in meta.items():
+        rows.setdefault(rid, 0)
+        state.setdefault(rid, st)
+    return {"order": order, "ids": sorted(meta) or order, "rows": rows, "state": state, "meta": meta}
 
 
 def _empty_first_archive() -> bytes:
@@ -217,9 +221,9 @@ def test_parse_data_txt_non_dict_row_wrapped():
 
 def test_records_from_fixture_prepends_metadata_and_drops_empty_key(archive):
     data, exp = archive
-    records, result_ids, bad, _empty = server._records_from_results_zip(data)
+    records, result_ids, bad, _empty = server._records_from_results_zip(data)[:4]
     assert len(records) + bad == _rows_in_state(exp, ""), "每一列都須成為記錄或計入壞行"
-    assert result_ids == exp["order"]
+    assert result_ids == exp["ids"]
     assert records, "封存裡沒有任何列"
     r0 = records[0]
     rid = r0["jatos_result_id"]
@@ -232,12 +236,12 @@ def test_records_from_fixture_prepends_metadata_and_drops_empty_key(archive):
 
 def test_records_state_filter(archive):
     data, exp = archive
-    all_recs, _ids, all_bad, _e = server._records_from_results_zip(data, state_filter="")
+    all_recs, _ids, all_bad, _e = server._records_from_results_zip(data, state_filter="")[:4]
     assert len(all_recs) + all_bad == _rows_in_state(exp, "")
     for st in ALL_STATES:
-        recs, ids, bad, _e = server._records_from_results_zip(data, state_filter=st)
+        recs, ids, bad, _e = server._records_from_results_zip(data, state_filter=st)[:4]
         assert len(recs) + bad == _rows_in_state(exp, st), st
-        assert ids == [r for r in exp["order"] if exp["state"][r] == st], st
+        assert ids == [r for r in exp["ids"] if exp["state"][r] == st], st
         assert all(r["studyState"] == st for r in recs), st
 
 
@@ -283,7 +287,7 @@ def test_export_writes_opensesame_csv(tmp_path, monkeypatch, archive):
     res = server.export_jatos_results("http://x", "tok", "197", str(out))
     assert res["ok"] is True
     assert res["row_count"] + res["unparsed_lines"] == _rows_in_state(exp, "")
-    assert res["result_count"] == len(exp["order"])
+    assert res["result_count"] == len(exp["ids"])
     assert res["columns"][:3] == META_COLS
     for f in ("study_id", "study_uuid", "run_url", "jatos_gui_url"):
         assert f in res

@@ -119,7 +119,7 @@ def test_mixed_archive_totals(tmp_path, monkeypatch):
 def test_unparsable_lines_are_counted():
     good = _unterminated_blob(_rows(5, "a")).splitlines()
     blob = "\n".join(good[:3] + ["{this is not json,", "also junk,"] + good[3:]) + "\n"
-    recs, _ids, bad, empty = srv._records_from_results_zip(_zip_bytes([(1, "STARTED", blob)]))
+    recs, _ids, bad, empty = srv._records_from_results_zip(_zip_bytes([(1, "STARTED", blob)]))[:4]
 
     assert bad == 2, f"壞行計數為 {bad}"
     assert len(recs) == 5, "其餘列仍須寫出"
@@ -135,7 +135,7 @@ def test_bare_array_shell_is_not_a_bad_line(raw):
 
 def test_shell_only_result_is_empty_not_bad():
     zb = _zip_bytes([(11, "FINISHED", _finished_blob(_rows(3, "a"))), (22, "STARTED", "[")])
-    recs, _ids, bad, empty = srv._records_from_results_zip(zb)
+    recs, _ids, bad, empty = srv._records_from_results_zip(zb)[:4]
     assert len(recs) == 3
     assert bad == 0
     assert empty == [22], empty
@@ -147,7 +147,7 @@ def test_result_with_zero_rows_is_named():
         (11, "FINISHED", _finished_blob(_rows(3, "a"))),
         (22, "FAIL", "\n"),
     ])
-    recs, ids, _bad, empty = srv._records_from_results_zip(zb)
+    recs, ids, _bad, empty = srv._records_from_results_zip(zb)[:4]
 
     assert len(recs) == 3
     assert 22 in empty, empty
@@ -156,7 +156,7 @@ def test_result_with_zero_rows_is_named():
 
 def test_clean_archive_reports_zero_not_omitted():
     zb = _zip_bytes([(1, "FINISHED", _finished_blob(_rows(4, "a")))])
-    _recs, _ids, bad, empty = srv._records_from_results_zip(zb)
+    _recs, _ids, bad, empty = srv._records_from_results_zip(zb)[:4]
 
     assert bad == 0
     assert empty == []
@@ -202,7 +202,7 @@ def test_context_is_flattened_into_each_row():
 def test_missing_context_is_not_an_error():
     """沒按結束的 result 沒有 context——不得報錯，也不得因此被視為異常。"""
     blob = _unterminated_blob(_rows(3, "a"))
-    recs, _ids, bad, empty = srv._records_from_results_zip(_zip_bytes([(1, "DATA_RETRIEVED", blob)]))
+    recs, _ids, bad, empty = srv._records_from_results_zip(_zip_bytes([(1, "DATA_RETRIEVED", blob)]))[:4]
 
     assert len(recs) == 3
     assert bad == 0 and empty == []
