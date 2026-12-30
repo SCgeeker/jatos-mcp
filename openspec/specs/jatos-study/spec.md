@@ -3,7 +3,9 @@
 ## Purpose
 Defines what the toolset does with a JATOS study whatever tool authored it: the study source directory, identity,
 adoption of native exports, packaging, static checks, deployment, deletion and the retrieval of results.
+
 ## Requirements
+
 ### Requirement: The toolset is script-type agnostic and stops at the deployment layer
 
 The toolset SHALL operate on any JATOS study regardless of how its components were authored, and SHALL
@@ -667,3 +669,18 @@ error and SHALL NOT be presented as a study without batches.
 - WHEN a batch in the response has no `batchInput` key and its `maxTotalWorkers` is null
 - THEN `missing_fields` SHALL name that batch's `batchInput` and SHALL NOT name `maxTotalWorkers`
 
+### Requirement: An export never mixes with the result files of an earlier one
+
+`export_jatos_result_files` SHALL refuse an `out_dir` that already holds a result file
+(`study_result_<id>/comp-result_<id>/…`) this export would not write, SHALL name such files, and SHALL NOT write,
+change or delete anything. Other files in the folder SHALL NOT affect the export.
+
+#### Scenario: A narrower export into the same folder
+
+- **WHEN** a folder holds the export of two results and a new export selects one of them
+- **THEN** the tool SHALL return `ok: false` and SHALL leave the folder as it was
+
+#### Scenario: Exporting again to pick up more results
+
+- **WHEN** every result file in the folder is also part of the new export
+- **THEN** the export SHALL succeed

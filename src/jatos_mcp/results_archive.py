@@ -18,11 +18,15 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import re
 import zipfile
 from pathlib import Path, PurePosixPath
 
 _ENTRY_RE = re.compile(r"^study_result_(\d+)/comp[-_]result_(\d+)/(.+)$")
+
+# written by the file manager when someone opens the folder
+_FILE_MANAGER_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
 INDEX_COLUMNS = ("study_result_id", "worker_id", "worker_type", "study_state", "batch_id",
                  "group_id", "component_result_id", "component_id", "component_uuid",
@@ -73,6 +77,22 @@ def refuse_unusable_metadata(study_meta: dict | None, has_data: bool, filters: s
                              "whether the study has results is unknown; nothing was written")
 
 
+def refuse_stale_results(out: Path, to_write: list[str]) -> None:
+    """Raise ArchiveRefused when ``out`` holds result files this export would not write.
+
+    They would stay beside the new index and look like part of it.  They are not deleted: only the
+    user knows whether they are still needed.  Files that are not laid out as results are ignored.
+    """
+    keep = {os.path.normcase(n) for n in to_write}
+    stale = [rel for d in sorted(out.glob("study_result_*")) for p in sorted(d.rglob("*")) if p.is_file()
+             if p.name not in _FILE_MANAGER_FILES
+             and _ENTRY_RE.match(rel := p.relative_to(out).as_posix()) and os.path.normcase(rel) not in keep]
+    if stale:
+        more = f" and {len(stale) - 3} more" if len(stale) > 3 else ""
+        raise ArchiveRefused(f"{out} already holds result files that are not part of this export "
+                             f"({', '.join(stale[:3])}{more}); nothing was written. Use a new out_dir")
+
+
 def unpack_results_archive(zip_bytes: bytes, out_dir: str | Path, *, state_filter: str = "",
                            component_titles: dict | None = None) -> dict:
     """Write every component result's data and uploaded files under ``out_dir`` and index them.
@@ -83,7 +103,8 @@ def unpack_results_archive(zip_bytes: bytes, out_dir: str | Path, *, state_filte
     ``component_titles`` maps component id -> title for the index.  Nothing is parsed or
     converted.  A component result the archive holds nothing for still gets an index row.
     An entry that would land outside ``out_dir``, or a ``state_filter`` that cannot be applied
-    because the metadata is unusable, refuses the whole archive.
+    because the metadata is unusable, refuses the whole archive.  So does an ``out_dir`` holding
+    result files of an earlier export that this one would not overwrite.
     """
     try:
         zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
@@ -102,6 +123,9 @@ def unpack_results_archive(zip_bytes: bytes, out_dir: str | Path, *, state_filte
     in_scope = {srid for srid, sr in study_meta.items()
                 if not state_filter or sr.get("studyState") == state_filter}
     titles = {str(k): v for k, v in (component_titles or {}).items()}
+    refuse_stale_results(out, [norm for norm in (n.replace("\\", "/") for n in names)
+                               if (m := _ENTRY_RE.match(norm))
+                               and (not state_filter or int(m.group(1)) in in_scope)])
 
     def new_row(srid: int, crid: int, sr: dict, cr: dict) -> dict:
         cid = cr.get("componentId")

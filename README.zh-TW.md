@@ -99,6 +99,9 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
 
 `export_jatos_results` 另寫一份 `<檔名>.results.csv`：每筆結果一列，含沒有留下資料的受試者（`data_status` 為 `data`、`no_rows` 或
 `no_data_file`）。計算招募與流失請用這一份；主 CSV 只有 trial 列。
+`jatos_result_id`、`worker_id`、`studyState` 三欄永遠是 JATOS 的值；腳本若有同名變數，會保留在 `script_<名稱>` 欄，並列在 `renamed_columns`。
+
+`export_jatos_result_files` 的資料夾裡若有上次匯出、這次不會覆寫的結果檔，會拒絕匯出。每種篩選條件請用一個新資料夾。
 
 部署只接受**已轉換的 study 來源目錄**：原生匯出（lab.js、jsPsych Builder、OSWeb…）請先用
 `build_jatos_study(adopt_from=…)` 收編，否則會被拒絕。命令列沒有部署與刪除指令，是刻意的（design D6）。
