@@ -270,6 +270,8 @@ def build_jatos_study(source_dir: str, out_path: str = "", adopt_from: str = "",
                          f"(build_id {result['build_id']}, {result['asset_files']} asset files, "
                          f"{len(result['warnings'])} warnings)"
                          + (f"; adopted {Path(adopt_from).name} into the source" if adopted else "")
+                         + ("; the export's study uuid differs from the source's, see adopt.notes"
+                            if (adopted or {}).get("uuid_mismatch") else "")
                          + ("; NEW IDENTITY written to the source" if renewed
                             or (adopted or {}).get("identity_renewed") else ""))
     return result

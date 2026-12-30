@@ -1920,6 +1920,7 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
     ── 稽核（JATOS_MCP_AUDIT_LOG，token 一律遮蔽）───────────────────────────
       refused-capability；refused-unconverted；refused-overwrite（``reason`` 可能為 locked／
       same-title／study-input／content-change）；deployed；授權覆蓋另記 updated-in-place。
+      讀得到來源之後的每一筆都帶 study_uuid；deployed、updated-in-place 與針對既有 study 的拒絕另帶 study_id。
 
     回傳 study_uuid、study_id、run_url、study_code、jatos_gui_url、build_id、components
     （matched／added／deactivated）、content_check、study_input_check、preserved_settings、
@@ -1965,6 +1966,8 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
     try:
         src = load_source(source_p)
         report = check_source(src)
+        if isinstance(src.data.get("uuid"), str):
+            audit_args["study_uuid"] = src.data["uuid"]
     except Exception as e:
         return _jatos_refusal(f"已拒絕部署：無法讀取 study 來源目錄（{type(e).__name__}: {e}）。")
     if not report["ok"]:
@@ -2060,6 +2063,8 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
             study_uuid=study_uuid)
 
     existing = next((s for s in existing_studies if s.get("uuid") == study_uuid), None)
+    if existing is not None:
+        audit_args["study_id"] = existing.get("id")
 
     # ── 身分撞號（與 check_jatos_study_identity 同一份比對）──────────
     # component uuid 屬於別的 study：JATOS 會在上傳之後回 403，這裡在上傳之前就說清楚。
@@ -2229,6 +2234,7 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
                                 "換成新身分後再匯入。")
             return fail
         study_id, study_uuid = _parse_import(r)
+        audit_args.update(study_uuid=study_uuid, study_id=study_id or None)
 
         # 讀回驗證：保留值本應由 .jas 在匯入時套用；未生效者才以 PATCH 後備。
         preserved = {"study": dict(preserve["study"]),
