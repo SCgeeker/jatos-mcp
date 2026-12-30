@@ -494,8 +494,8 @@ def list_jatos_batches(url: str, token: str = "", study_uuid_or_id: str = "") ->
 def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str = "") -> dict:
     """讀取一個 study 的完整屬性：study 本身、每個 component、每個 batch（唯讀）。
 
-    只發 GET：一次 `GET /studies/{id}/properties?withComponentProperties=true&withBatchProperties=true`
-    （另加找 study 用的 `GET /studies/properties`）。不寫入、不取 study code，所以 `run_url` 恆為 null；
+    只發一個 GET：`GET /studies/{id 或 uuid}/properties?withComponentProperties=true&withBatchProperties=true`，
+    不讀整個帳號的 study 清單。不寫入、不取 study code，所以 `run_url` 恆為 null；
     要受試連結請用 get_jatos_study_url。
 
     回傳：
@@ -506,27 +506,28 @@ def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str 
     - `batches`：每個的 id、uuid、title、active、is_default、人數上限（maxActiveMembers、
       maxTotalMembers、maxTotalWorkers）、allowedWorkerTypes、comments、`batch_input`。
     - `member_count`：study 成員人數。不回使用者名稱（常是電子郵件）。
+    - `missing_fields`：伺服器沒有回傳的欄位。它們在結果裡是 null，但意思是「不知道」，不是「值為空」。
 
     編輯這些屬性請在 JATOS 網頁上進行：jatos-mcp 刻意不提供（design D7 與已知限制），
     雖然 JATOS API 1.1.0 有 PATCH 端點。openspec: add-jatos-properties-read。
     """
+    import re
+
     import httpx
 
     url = _jatos_base(url)
     nulls = {"study_id": None, "study_uuid": None, "run_url": None, "jatos_gui_url": None,
              "run_url_error": None}
+    ref = str(study_uuid_or_id if study_uuid_or_id is not None else "").strip()
+    # ref 會成為網址路徑的一段；空值或 `..`、`?` 會改變請求的對象。
+    if not re.fullmatch(r"[0-9A-Za-z-]+", ref):
+        return {"ok": False, "error": "study_uuid_or_id 須為 study 的 id 或 uuid（僅限英數字與連字號）", **nulls}
     token, _cred_err = _resolve_jatos_token(url, token)
     if _cred_err:
         return {"ok": False, "error": _cred_err, **nulls}
-    if not str(study_uuid_or_id or "").strip():
-        return {"ok": False, "error": "study_uuid_or_id is required（study 的 id 或 uuid）", **nulls}
-    resolved = _jatos_resolve_study(url, token, study_uuid_or_id, with_run_url=False)
-    jf = {k: resolved.get(k) for k in nulls}
-    if not resolved.get("ok"):
-        return {"ok": False, "error": resolved.get("error", "study not found"), **jf}
     try:
         r = httpx.get(
-            f"{url}/jatos/api/v1/studies/{resolved['study_id']}/properties",
+            f"{url}/jatos/api/v1/studies/{ref}/properties",
             headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
             params={"withComponentProperties": "true", "withBatchProperties": "true"},
             timeout=15,
@@ -534,7 +535,7 @@ def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str 
         r.raise_for_status()
         body = r.json()
     except Exception as e:
-        return {"ok": False, "error": f"無法讀取 study properties：{_jatos_exc_text(e)}", **jf}
+        return {"ok": False, "error": f"無法讀取 study properties：{_jatos_exc_text(e)}", **nulls}
     try:
         from .properties import normalize_study_properties
     except ImportError:  # started as a script (BUG-019)
@@ -543,8 +544,10 @@ def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str 
     try:
         props = normalize_study_properties(data)
     except ValueError as e:
-        return {"ok": False, "error": str(e), **jf}
+        return {"ok": False, "error": str(e), **nulls}
     s = props["study"]
+    jf = {"study_id": s["study_id"], "study_uuid": s["uuid"], "run_url": None,
+          "jatos_gui_url": f"{url}/jatos/user#study/{s['study_id']}", "run_url_error": _NO_STUDY_CODE}
     summary = (f"study {s['study_id']}「{s['title']}」：{len(props['components'])} 個 component、"
                f"{len(props['batches'])} 個 batch")
     return {"ok": True, "summary": summary, "api_version": body.get("apiVersion")
@@ -563,6 +566,12 @@ def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str 
 _JATOS_RESULT_META_COLS = ("jatos_result_id", "worker_id", "studyState")
 # 附檔 <檔名>.results.csv 的欄位：每筆結果一列，含沒有留下資料的
 _JATOS_RESULT_LIST_COLS = _JATOS_RESULT_META_COLS + ("row_count", "data_status", "list_complete")
+
+
+_NO_STUDY_CODE = ("本工具刻意不取 study code：取碼並非唯讀動作"
+                  "（JATOS 在該 batch／型態尚無 StudyLink 時會建立一筆），"
+                  "發現工具不應在伺服器留下資料列。"
+                  "需要受試連結請用 get_jatos_study_url（可帶 batch_id 與 worker_type）。")
 
 
 def _jatos_resolve_study(url: str, token: str, study_uuid_or_id, batch_id=None,
@@ -603,10 +612,7 @@ def _jatos_resolve_study(url: str, token: str, study_uuid_or_id, batch_id=None,
             # 此型態）。這裡是第五種：功能正常，只是依設計不取。讓它跟著 None，
             # 等於把唯一能行動的那一種，弄得跟四種不能行動的一模一樣。
             run_url, study_code = None, None
-            run_url_error = ("本工具刻意不取 study code：取碼並非唯讀動作"
-                             "（JATOS 在該 batch／型態尚無 StudyLink 時會建立一筆），"
-                             "發現工具不應在伺服器留下資料列。"
-                             "需要受試連結請用 get_jatos_study_url（可帶 batch_id 與 worker_type）。")
+            run_url_error = _NO_STUDY_CODE
         return {
             "ok": True,
             "study_id": sid,
