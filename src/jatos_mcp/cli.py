@@ -18,7 +18,8 @@ command: ``delete_jatos_study`` / ``delete_jatos_component`` are MCP tools behin
 
 Every command prints one JSON document on stdout.  Exit status: 0 when the result is ok,
 1 when it reports an error, 2 on a usage error.  Credentials are resolved as in the MCP tools
-(``--token``, else ``JATOS_CREDENTIALS_FILE`` / ``JATOS_TOKEN``); a token is never printed.
+(``--token``, else ``JATOS_CREDENTIALS_FILE``, else ``JATOS_TOKEN`` when ``--url`` is the server
+named by ``JATOS_URL``); a token is never printed.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ DEPLOY_COMMANDS: tuple[str, ...] = ()
 
 def _add_server(p: argparse.ArgumentParser) -> None:
     p.add_argument("--url", required=True, help="JATOS server root, e.g. https://jatos.example.org")
-    p.add_argument("--token", default="", help="API token; omit to use the credentials file or JATOS_TOKEN")
+    p.add_argument("--token", default="", help="API token; omit to use the credentials file, or JATOS_TOKEN for JATOS_URL")
 
 
 def build_parser() -> argparse.ArgumentParser:

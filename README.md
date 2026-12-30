@@ -149,11 +149,11 @@ it provides four things:
 | Variable | Meaning |
 |---|---|
 | `JATOS_CREDENTIALS_FILE` | file of server blocks (`- name`, `url: …`, a `jap_…` token line); a token is matched by URL so it never enters the conversation |
-| `JATOS_TOKEN` | fallback token |
+| `JATOS_TOKEN` | fallback token; sent only to the server named by `JATOS_URL`, so set both |
 | `JATOS_ALLOW_DEPLOY` | `1` or `true` enables `import_jatos_study`; set by a person, never by the agent |
 | `JATOS_ALLOW_DELETE` | `1` or `true` enables the delete tools; independent of the deploy gate |
 | `JATOS_MCP_AUDIT_LOG` | audit log path (JSON Lines), default `~/.jatos-mcp/audit.jsonl`; tokens are never written |
-| `JATOS_URL` | server for the `jatos://studies` resource, with `JATOS_TOKEN` |
+| `JATOS_URL` | the server `JATOS_TOKEN` belongs to; also the server of the `jatos://studies` resource |
 
 Environment variables are read when the MCP server starts. After changing a user-level variable,
 restart the MCP client; reconnecting only the server is not enough.

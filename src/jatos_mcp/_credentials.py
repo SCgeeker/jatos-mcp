@@ -84,16 +84,29 @@ def resolve_token_source(url: str, token: str) -> tuple:
     """→ `(token, error, source)`；source 為 argument／file／env／none（稽核用，不含憑證）。
     `error` 非 None 時呼叫端**不得發出請求**。
 
-    順序：呼叫參數 → 憑證檔（`JATOS_CREDENTIALS_FILE`，依 `url` 比對）→ `JATOS_TOKEN`。
+    順序：呼叫參數 → 憑證檔（`JATOS_CREDENTIALS_FILE`，依 `url` 比對）→ `JATOS_TOKEN`
+    （只在 `url` 與 `JATOS_URL` 是同一台時）。`url` 由 agent 填，不能單憑它決定憑證送到哪裡
+    （openspec: bind-env-token-to-its-server）。
 
-    五種失敗原因彼此可分辨（未設定來源／來源讀不到／來源無此台／伺服器拒絕／連不上）。
-    前三種在這裡產生；後兩種由呼叫端在收到回應後判定——**過期只能由伺服器說**。
+    失敗原因彼此可分辨（未設定來源／來源讀不到／來源無此台／`JATOS_TOKEN` 沒有對應的
+    `JATOS_URL`／與 `JATOS_URL` 不符／伺服器拒絕／連不上）。最後兩種由呼叫端在收到回應後
+    判定，其餘在這裡產生——**過期只能由伺服器說**。
     """
     if token:
         return token, None, "argument"
 
     src = os.environ.get("JATOS_CREDENTIALS_FILE", "").strip()
     env_token = os.environ.get("JATOS_TOKEN", "").strip()
+    env_url = os.environ.get("JATOS_URL", "").strip()
+    env_matches = bool(env_token and env_url) and _norm(env_url) == _norm(url)
+    # 不引用 JATOS_URL 的值：網址可能帶 `user:password@`，那也是憑證。
+    if not env_token:
+        env_note = ""
+    elif not env_url:
+        env_note = ("已設定 JATOS_TOKEN，但沒有設定 JATOS_URL，無法確認它屬於哪台伺服器，所以不使用。"
+                    "請由使用者在啟動 MCP server 的環境補上 JATOS_URL。")
+    else:
+        env_note = "JATOS_TOKEN 只用於 JATOS_URL 指定的伺服器，與這次的 url 不符，所以不使用。"
 
     if src:
         try:
@@ -105,16 +118,19 @@ def resolve_token_source(url: str, token: str) -> tuple:
         for name, ent in entries.items():
             if _norm(ent["url"]) == want or name.lower() == want:
                 return ent["token"], None, "file"
-        if env_token:
+        if env_matches:
             return env_token, None, "env"
         names = sorted(entries) or ["（無任何條目）"]
         return None, (f"憑證來源沒有這台伺服器：{url}。"
                       f"來源 {src} 含有的伺服器：{'、'.join(names)}。"
-                      f"請確認 url 是否打錯，或在來源中補上該台。"), "none"
+                      f"請確認 url 是否打錯，或在來源中補上該台。{env_note}"), "none"
 
-    if env_token:
+    if env_matches:
         return env_token, None, "env"
+    if env_token:
+        return None, f"沒有可用於這台伺服器的憑證：{url}。{env_note}", "none"
 
     return None, ("未設定憑證來源：token 參數為空，且環境變數 JATOS_CREDENTIALS_FILE "
-                  "與 JATOS_TOKEN 皆未設定。請在啟動 MCP server 的環境設定其一——"
+                  "與 JATOS_TOKEN 皆未設定。請在啟動 MCP server 的環境設定前者，"
+                  "或同時設定 JATOS_TOKEN 與 JATOS_URL——"
                   "這樣憑證就不必經過對話與工具參數。"), "none"

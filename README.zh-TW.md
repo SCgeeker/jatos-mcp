@@ -132,11 +132,11 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
 | 環境變數 | 意義 |
 |---|---|
 | `JATOS_CREDENTIALS_FILE` | 伺服器區塊檔（`- 名稱`、`url: …`、一行 `jap_…` token）；token 依網址比對，不會進入對話 |
-| `JATOS_TOKEN` | 備用 token |
+| `JATOS_TOKEN` | 備用 token；只送給 `JATOS_URL` 指定的伺服器，所以兩者要一起設 |
 | `JATOS_ALLOW_DEPLOY` | 設為 `1` 或 `true` 才能使用 `import_jatos_study`；由人設定，agent 不得設定 |
 | `JATOS_ALLOW_DELETE` | 設為 `1` 或 `true` 才能使用刪除工具；與部署閘各自獨立 |
 | `JATOS_MCP_AUDIT_LOG` | 稽核紀錄路徑（JSON Lines），預設 `~/.jatos-mcp/audit.jsonl`；不寫入 token |
-| `JATOS_URL` | `jatos://studies` resource 使用的伺服器，搭配 `JATOS_TOKEN` |
+| `JATOS_URL` | `JATOS_TOKEN` 所屬的伺服器；也是 `jatos://studies` resource 使用的伺服器 |
 
 環境變數在 MCP server 啟動時讀取。改了使用者層級的環境變數之後，要重新啟動 MCP 用戶端，只重連 server 無效。
 

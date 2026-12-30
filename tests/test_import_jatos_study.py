@@ -131,11 +131,23 @@ def test_omitted_token_is_resolved_from_the_environment(fake, tmp_path, source, 
     """csc 2026-12-15: import may resolve the token so that it need not enter the conversation."""
     monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
     monkeypatch.setenv("JATOS_TOKEN", "from-env")
+    monkeypatch.setenv("JATOS_URL", BASE)
     res = srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
     assert res["ok"] is True, res
     assert "from-env" not in json.dumps(res)
     last = audit(tmp_path)[-1]
     assert last["args"]["credential_from"] == "env" and "from-env" not in json.dumps(last)
+
+
+@pytest.mark.parametrize("jatos_url", ["", "https://other.example.org"])
+def test_env_token_of_another_server_is_refused_before_any_request(fake, tmp_path, source, monkeypatch, jatos_url):
+    monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
+    monkeypatch.setenv("JATOS_TOKEN", "from-env")
+    monkeypatch.setenv("JATOS_URL", jatos_url)
+    res = srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
+    assert res["ok"] is False and fake.log == []
+    assert "JATOS_URL" in res["error"] and "from-env" not in json.dumps(res)
+    assert audit(tmp_path)[-1]["args"]["credential_from"] == "none"
 
 
 def test_no_token_anywhere_is_refused_before_any_request(fake, tmp_path, source, monkeypatch):
@@ -150,6 +162,7 @@ def test_no_token_anywhere_is_refused_before_any_request(fake, tmp_path, source,
 def test_resolving_a_token_does_not_open_the_deploy_gate(fake, tmp_path, source, monkeypatch):
     monkeypatch.delenv("JATOS_ALLOW_DEPLOY", raising=False)
     monkeypatch.setenv("JATOS_TOKEN", "from-env")
+    monkeypatch.setenv("JATOS_URL", BASE)
     res = srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
     assert res["ok"] is False and fake.log == [] and "JATOS_ALLOW_DEPLOY" in res["error"]
 
@@ -520,6 +533,7 @@ def test_an_explicit_token_is_used_as_given(fake, tmp_path, source, monkeypatch)
     """An argument wins over the environment (the rule of the read-only tools)."""
     monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
     monkeypatch.setenv("JATOS_TOKEN", "jap_from_env")
+    monkeypatch.setenv("JATOS_URL", BASE)
     res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))
     assert res["ok"] is True, res
     assert audit(tmp_path)[-1]["args"]["credential_from"] == "argument"

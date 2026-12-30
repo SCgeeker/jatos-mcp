@@ -402,7 +402,8 @@ def get_jatos_study_url(url: str, token: str = "", study_uuid: str = "", batch_i
     指定 batch_id 時，回傳的連結屬於該 batch；若該 batch 未啟用 worker_type，
     run_url 為 None 並在 run_url_error 說明原因（JATOS 端不會擋，見 `_jatos_run_url`）。
 
-    token 可省略：與其他唯讀工具一樣由 `JATOS_CREDENTIALS_FILE`／`JATOS_TOKEN` 解析。
+    token 可省略：與其他唯讀工具一樣由 `JATOS_CREDENTIALS_FILE`／`JATOS_TOKEN` 解析
+    （後者只用於 `JATOS_URL` 指定的伺服器）。
     （本機實測 2026-12-14：省略時曾送出 `Bearer ` 空值，httpx 以 Illegal header value 失敗。）
     """
     import httpx
@@ -1874,7 +1875,7 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
             study_uuid=src.data.get("uuid"))
     study_uuid = str(src.data.get("uuid"))
     # 憑證解析（csc 裁定 2026-12-15）：token 省略時與唯讀工具一樣從 JATOS_CREDENTIALS_FILE／
-    # JATOS_TOKEN 取用，token 不必進入對話。部署仍只由 JATOS_ALLOW_DEPLOY 這道人開的閘決定，
+    # JATOS_TOKEN（限 JATOS_URL 那台）取用，token 不必進入對話。部署仍只由 JATOS_ALLOW_DEPLOY 這道人開的閘決定，
     # 且解析排在部署閘與已轉換閘之後。解析不到就拒絕，不送出空的 Bearer。
     # credential_from 記的是來源名稱（argument／file／env／none），從不記憑證本身；
     # none 表示解析失敗，稽核上要和「解析成功」分得開。
