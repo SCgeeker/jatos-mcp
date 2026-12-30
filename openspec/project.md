@@ -36,6 +36,24 @@ JATOS 對 study 的唯一技術要求是：每個 component 是一份 HTML，並
 
 `apiVersion` 不是 build 識別碼：同為 1.1.0 的伺服器路由集仍可能不同，採用新伺服器要實測。
 
+## JATOS REST 1.1.0 端點事實
+
+2026-12-30 對照本 fork 的 `modules/gui/conf/gui.routes` 與 `modules/gui/app/`（JATOS 3.11.3）確認。
+
+- **匯入**：`POST /study`（單數）已標 deprecated，建議改用 `POST /studies`；單數仍可用，現行程式用它。
+  回應是 `{"apiVersion", "data": {"id", "uuid", …}}`，新建 201、更新 200；較舊的版本把 `id`、`uuid` 放在頂層。
+- **刪除**：只有 `DELETE /studies/{id}`（複數）。
+- **取碼**：`GET /studies/{id}/studyCodes` 已標 deprecated，建議改用同路徑的 POST；GET 仍可用。
+  省略 `batchId` 時用該 study 的預設 batch。**取碼會寫入**：General 與 MTurk 沒有連結時建立一筆；
+  Personal 每次呼叫都建立新的 worker 與連結。它不檢查該 batch 是否啟用這種 worker type，要自己讀 `allowedWorkerTypes`。
+- **worker type 常數**：`PersonalSingle`、`PersonalMultiple`、`GeneralSingle`、`GeneralMultiple`、`MT`（介面上顯示為 MTurk）。
+- **batch 可經 REST 讀寫**：`/studies/{id}/batches`（GET、POST）、`/batches/{id}`（GET、PATCH、DELETE）、
+  `/batches/{id}/session`（GET、PATCH）。本工具集依政策只讀，不是做不到。
+- **屬性**：`/studies/properties` 與 `/studies/{id}/properties` 可加 `withBatchProperties=true`、`withComponentProperties=true`。
+  batch 陣列的鍵名是 `batches`，不是 Java 欄位名 `batchList`；鍵名以實際回應或 `jatos-api.yaml` 為準。
+- **只限 ADMIN**：`/admin/status`、`/admin/logs/*`、`HEAD /studies/{id}`。角色不足時回 `401 INVALID_API_TOKEN`，
+  與 token 真的無效時相同，所以不能用來判斷 token；改用 `/admin/token` 加 `/studies/properties`。
+
 ## 沿用的慣例（來源：`opensesame-osweb-mcp/openspec/specs/mcp-interface`）
 
 - Tool 命名 `<verb>_<noun>`，動詞限 `open`、`list`、`get`、`set`、`save`、`build`、`run`、`check`、`import`、`export`、`delete`。

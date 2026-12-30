@@ -501,6 +501,15 @@ def test_import_error_carries_jatos_body(fake, tmp_path, source):
     assert "DELETE" not in fake.methods()
 
 
+@pytest.mark.parametrize("wrap", [True, False], ids=["enveloped", "top-level"])
+def test_import_reads_the_id_from_either_reply_shape(fake, tmp_path, source, wrap):
+    """JATOS 3.11.3 把 study 包在 data 裡，較舊的版本放在頂層。id 取自回應，不靠事後以 uuid 查。"""
+    study = {"id": 987654, "uuid": STUDY_UUID}
+    fake.import_body = {"apiVersion": "1.1.0", "data": study} if wrap else study
+    res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))
+    assert res["study_id"] == 987654, res
+
+
 def test_import_resolves_missing_id_by_uuid(fake, tmp_path, source):
     fake.import_body = {"apiVersion": "1.1.0", "data": {"uuid": STUDY_UUID}}
     res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))

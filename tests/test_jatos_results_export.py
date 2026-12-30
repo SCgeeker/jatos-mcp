@@ -300,6 +300,25 @@ def test_export_writes_opensesame_csv(tmp_path, monkeypatch, archive):
     assert rows[0]["studyState"] == str(exp["meta"].get(first, (None, ""))[1] or "")
 
 
+def test_main_csv_bytes(tmp_path, monkeypatch):
+    """主 CSV 的格式契約：UTF-8 無 BOM、全欄雙引號、欄位取聯集、缺欄留空、來源三欄在最前。"""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("metadata.json", json.dumps({"data": [{"studyResults": [
+            {"id": 7, "studyState": "FINISHED", "workerId": 3,
+             "componentResults": [{"id": 70, "componentId": 1}]}]}]}))
+        zf.writestr("study_result_7/comp-result_70/data.txt",
+                    json.dumps({"data": [{"phase": "學習", "word": "a,b"}, {"phase": "test", "rt": 512}]}))
+    _patch_resolve(monkeypatch)
+    _patch_httpx_zip(monkeypatch, buf.getvalue())
+    out = tmp_path / "o.csv"
+    assert server.export_jatos_results("http://x", "tok", "197", str(out))["ok"] is True
+    assert out.read_bytes().decode("utf-8").splitlines() == [
+        '"jatos_result_id","worker_id","studyState","phase","word","rt"',
+        '"7","3","FINISHED","學習","a,b",""',
+        '"7","3","FINISHED","test","","512"']
+
+
 def test_export_state_filter_excludes(tmp_path, monkeypatch, archive):
     data, exp = archive
     absent = [st for st in ALL_STATES if st not in exp["state"].values()]

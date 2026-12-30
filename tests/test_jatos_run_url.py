@@ -83,5 +83,32 @@ def test_resolve_study_returns_study_code_link(monkeypatch):
     assert res["run_url"] == f"{BASE}/publix/{CODE}"
 
 
+STUDY = [{"id": 42, "uuid": STUDY_UUID, "title": "T"}]
+
+
+def test_study_code_requested_as_general_multiple(monkeypatch):
+    log = []
+    _install_fakes(monkeypatch, properties=STUDY, get_log=log)
+    srv.get_jatos_study_url(BASE, "tok", STUDY_UUID)
+    hits = [(u, p) for u, p in log if "studyCodes" in u]
+    assert hits, log
+    assert hits[-1][0] == f"{BASE}/jatos/api/v1/studies/42/studyCodes"
+    assert hits[-1][1]["type"] == "GeneralMultiple"
+
+
+@pytest.mark.parametrize("body", [{"data": [CODE]}, [CODE], CODE], ids=["openapi", "list", "string"])
+def test_study_code_response_shapes_tolerated(monkeypatch, body):
+    _install_fakes(monkeypatch, properties=STUDY, codes_body=body)
+    assert srv.get_jatos_study_url(BASE, "tok", STUDY_UUID)["run_url"] == f"{BASE}/publix/{CODE}"
+
+
+@pytest.mark.parametrize("fakes", [{"codes_raises": True}, {"codes_body": {"data": []}}], ids=["error", "empty"])
+def test_missing_code_yields_null_link_not_a_broken_one(monkeypatch, fakes):
+    """取不到 code 時 run_url 為 None，不得回退成會 400 的舊制連結。"""
+    _install_fakes(monkeypatch, properties=STUDY, **fakes)
+    res = srv.get_jatos_study_url(BASE, "tok", STUDY_UUID)
+    assert res["study_id"] == 42 and res["run_url"] is None, res
+
+
 # ── 覆蓋部署的 DELETE 端點 ───────────────────────────────────
 

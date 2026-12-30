@@ -239,8 +239,8 @@ _JATOS_WORKER_LABELS = {
 def _jatos_batch_list(url: str, token: str, study_id) -> tuple:
     """GET /studies/{id}/properties?withBatchProperties=true → (batches, error)。
 
-    batch 不可經 REST **建立**（v1.0.1 無此端點），但可以**讀取**——這兩件事在既有規範裡
-    曾被混為一談，導致三處 `/studies/properties` 呼叫都不帶查詢參數，整個 batch 維度看不見。
+    batch 可經 REST 讀寫（API 1.1.0），本工具集依政策只讀。早期把「不建立」誤當成「讀不到」，
+    導致三處 `/studies/properties` 呼叫都不帶查詢參數，整個 batch 維度看不見。
 
     回傳的順序即 `Study.batchList` 的順序（`@OrderColumn(name = "batchList_order")`），
     而 `Study.getDefaultBatch()` 就是 `batchList.get(0)`——也就是取碼時省略 `batchId` 的落點。
@@ -457,8 +457,8 @@ def list_jatos_batches(url: str, token: str = "", study_uuid_or_id: str = "") ->
     沒有這個工具，呼叫端無從得知某個 batch 到底發得出哪一種連結，於是一個 None 的
     run_url 與連線失敗、token 失效、study 不存在長得完全一樣。
 
-    唯讀：只發 GET，不建立、不啟用、不停用任何東西（v1.0.1 也沒有 batch 建立端點，
-    那是 GUI 工作）。`is_default` 標記 `Study.batchList[0]`，即取碼時省略 batchId 的落點。
+    唯讀：只發 GET，不建立、不啟用、不停用任何東西（API 1.1.0 做得到，
+    本工具集依政策不做）。`is_default` 標記 `Study.batchList[0]`，即取碼時省略 batchId 的落點。
     `active_worker_types` 是 JATOS 的 `WORKER_TYPE` 常數（MTurk 為 "MT"），
     `active_worker_labels` 是對應的 GUI 標籤。
     """

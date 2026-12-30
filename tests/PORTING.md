@@ -9,17 +9,25 @@ generalises deployment (tasks section 6); they are listed here so none is lost s
 |---|---|---|
 | `test_credential_resolution.py` | 12 | 1 |
 | `test_jatos_batch_awareness.py` | 15 | 0 |
-| `test_jatos_client_hardening.py` | 6 | 4 |
+| `test_jatos_client_hardening.py` | 7 | 4 |
 | `test_jatos_results_export.py` | 14 | 0 |
-| `test_jatos_run_url.py` | 2 | 6 |
+| `test_jatos_run_url.py` | 5 | 6 |
 | `test_results_parse_no_silent_loss.py` | 12 | 0 |
 | `test_script_launch.py` | 4 | 1 |
 | `test_server_build_resource.py` | 9 | 0 |
 | `test_session_resources.py` | 1 | 4 |
 | `test_agent_boundaries.py` | 1 | 9 |
+| `test_batch_id_narrows.py` | 7 | 0 |
+| `test_null_run_url_explained.py` | 4 | 0 |
+
+The last two files, three tests of `test_jatos_run_url.py` and `test_tools_request_the_normalized_path` were
+ported on 2026-12-30 from source commit `56cdefd`, before the source project removes its JATOS tools
+(change `specify-result-csv-and-rest-facts`).
 
 ## Adapted
 
+- `test_null_run_url_explained.py`: `list_jatos_results` is called with `with_run_url=True`, because here it does
+  not request a study code by default.
 - `test_server_build_resource.py`: removed `test_resource_does_not_mutate_state` (it asserts on the
   OpenSesame experiment handle store, which does not exist here) and the `_varscan.py` assertion.
 - `test_jatos_results_export.py`: four tests read `jatos_results_drm.zip` in the source project, a

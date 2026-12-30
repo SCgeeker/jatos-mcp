@@ -63,6 +63,17 @@ def test_base_does_not_eat_a_path_named_jatos_something():
     assert srv._jatos_base("https://h/jatosfoo") == "https://h/jatosfoo"
 
 
+@pytest.mark.parametrize("raw", ["http://127.0.0.1:9000/", "http://127.0.0.1:9000/jatos"])
+def test_tools_request_the_normalized_path(monkeypatch, raw):
+    """尾斜線的實際症狀是 //jatos/... → 404，看起來像 token 失效。"""
+    seen = []
+    monkeypatch.setattr(httpx, "get", lambda url, **k: seen.append(url) or _FakeResp({"data": []}, 200))
+    srv.list_jatos_studies(raw, "tok")
+    srv.get_jatos_study_url(raw, "tok", STUDY_UUID)
+    assert len(seen) >= 2
+    assert all(u.startswith("http://127.0.0.1:9000/jatos/api/") for u in seen), seen
+
+
 # ═══════════════════════════════════════════════════════════════
 # 2. 錯誤 body 帶回（3.3／3.4）
 # ═══════════════════════════════════════════════════════════════
@@ -101,3 +112,10 @@ def test_non_http_exception_is_reported_as_is(monkeypatch):
     monkeypatch.setattr(httpx, "get", boom)
     res = srv.get_jatos_status("http://localhost:9000", "tok")
     assert "connection refused" in str(res.get("error", ""))
+
+
+def test_long_error_body_is_cut_and_says_so(monkeypatch):
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: _FakeResp({}, 500, text="IO_ERROR " + "x" * 5000))
+    err = srv.get_jatos_status("http://localhost:9000", "tok")["error"]
+    assert "500" in err and "IO_ERROR" in err and "已截斷" in err
+    assert len(err) < 1000
