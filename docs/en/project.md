@@ -44,6 +44,29 @@ deployment and results retrieval.
 `apiVersion` is not a build identifier: servers that both report 1.1.0 can still have different route
 sets, so a new server must be tested in practice.
 
+## JATOS REST 1.1.0 endpoint facts
+
+Checked on 2026-12-30 against `modules/gui/conf/gui.routes` and `modules/gui/app/` in the JATOS v3.11.3 source.
+
+- **Import**: `POST /study` (singular) is deprecated in favour of `POST /studies`; the singular still works and is
+  what the code uses. The response is `{"apiVersion", "data": {"id", "uuid", …}}`, 201 when created and 200 when
+  updated; older versions put `id` and `uuid` at the top level.
+- **Delete**: only `DELETE /studies/{id}` (plural).
+- **Study codes**: `GET /studies/{id}/studyCodes` is deprecated in favour of POST on the same path; GET still works.
+  Without `batchId` the study's default batch is used. **Fetching a code writes**: General and MTurk create a link
+  when there is none; Personal creates a new worker and link on every call. It does not check whether the batch
+  enables that worker type: read `allowedWorkerTypes` yourself.
+- **Worker type constants**: `PersonalSingle`, `PersonalMultiple`, `GeneralSingle`, `GeneralMultiple`, `MT` (shown as
+  MTurk in the interface).
+- **Batches can be read and written over REST**: `/studies/{id}/batches` (GET, POST), `/batches/{id}` (GET, PATCH,
+  DELETE), `/batches/{id}/session` (GET, PATCH). This toolset only reads them, by policy, not because it cannot.
+- **Properties**: `/studies/properties` and `/studies/{id}/properties` accept `withBatchProperties=true` and
+  `withComponentProperties=true`. The batch array is named `batches`, not `batchList` as in the Java field; go by the
+  actual response or `jatos-api.yaml`.
+- **ADMIN only**: `/admin/status`, `/admin/logs/*`, `HEAD /studies/{id}`. An insufficient role returns
+  `401 INVALID_API_TOKEN`, the same as an invalid token, so these cannot be used to judge a token; use
+  `/admin/token` plus `/studies/properties` instead.
+
 ## Conventions carried over (source: `opensesame-osweb-mcp/openspec/specs/mcp-interface`)
 
 - Tools are named `<verb>_<noun>`; verbs are limited to `open`, `list`, `get`, `set`, `save`, `build`,

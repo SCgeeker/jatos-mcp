@@ -1,7 +1,9 @@
-# jatos-study (delta — add-jatos-study-toolset)
+# jatos-study Specification
 
-## ADDED Requirements
-
+## Purpose
+Defines what the toolset does with a JATOS study whatever tool authored it: the study source directory, identity,
+adoption of native exports, packaging, static checks, deployment, deletion and the retrieval of results.
+## Requirements
 ### Requirement: The toolset is script-type agnostic and stops at the deployment layer
 
 The toolset SHALL operate on any JATOS study regardless of how its components were authored, and SHALL
@@ -293,9 +295,9 @@ change. Overwriting an existing study SHALL be an in-place update and SHALL NOT 
 
 ### Requirement: Deployment may resolve an omitted token, after its gates
 
-`import_jatos_study` MAY resolve an omitted token from `JATOS_CREDENTIALS_FILE` / `JATOS_TOKEN`, as the
-read-only tools do, so that a token need not enter the conversation (ruled by csc, 2026-12-15; the OpenSesame
-client does not). Resolution SHALL come after the capability gate and the converted-source gate, SHALL never
+`import_jatos_study` SHALL resolve an omitted token only after the capability gate and the converted-source gate.
+It MAY do so from `JATOS_CREDENTIALS_FILE` / `JATOS_TOKEN`, as the read-only tools do, so that a token need not
+enter the conversation (ruled by csc, 2026-12-15; the OpenSesame client does not). A resolved token SHALL never
 stand in for `JATOS_ALLOW_DEPLOY`, and an unresolvable token SHALL be refused before any network request.
 
 #### Scenario: A resolved token does not open the gate
@@ -323,8 +325,8 @@ an error. The refusal SHALL say how to convert the export: adopt it into a long-
 
 ### Requirement: A new uuid under a title already in use needs confirmation
 
-When the source's uuid is not on the server but a study with the same title is, `import_jatos_study`
-SHALL refuse unless `confirm_new_study` is true.
+`import_jatos_study` SHALL refuse, unless `confirm_new_study` is true, when the source's uuid is not on the
+server but a study with the same title is.
 
 #### Scenario: A new uuid under an existing title is refused
 
@@ -496,9 +498,9 @@ SHALL never change a uuid.
 
 ### Requirement: An absolute library path is refused on a server with a path prefix
 
-When the target server URL has a path prefix and an asset loads the JATOS library by
-`/assets/javascripts/jatos.js`, `import_jatos_study` SHALL refuse before any network request and name the
-files. Without a prefix that path SHALL NOT be refused.
+`import_jatos_study` SHALL refuse before any network request, and name the files, when the target server URL has
+a path prefix and an asset loads the JATOS library by `/assets/javascripts/jatos.js`. Without a prefix that path
+SHALL NOT be refused.
 
 #### Scenario: Prefix and absolute path
 
@@ -547,3 +549,121 @@ neither.
 
 - WHEN `JATOS_ALLOW_DEPLOY` is `1` and `JATOS_ALLOW_DELETE` is unset
 - THEN the delete tools SHALL refuse without any request
+
+### Requirement: The full properties of a study can be read
+
+`get_jatos_study_properties` SHALL return the study's properties, every component's properties and every
+batch's properties, read with a single `GET /jatos/api/v1/studies/{id}/properties` carrying
+`withComponentProperties=true` and `withBatchProperties=true`, where `{id}` is the study id or uuid as given.
+It SHALL NOT request the account-wide study list. It SHALL also return the JATOS fields
+`ok`, `study_id`, `study_uuid`, `run_url` and `jatos_gui_url`.
+
+#### Scenario: Batch limits and preserved settings are visible
+
+- WHEN a study has `endRedirectUrl` set and a batch with `maxTotalWorkers` 50
+- THEN the response SHALL carry that `endRedirectUrl` and that batch's `maxTotalWorkers`
+
+#### Scenario: Components carry their settings
+
+- WHEN a study has two components
+- THEN the response SHALL list both with their `htmlFilePath`, `active`, `reloadable` and component input
+
+#### Scenario: One request for one study
+
+- WHEN the tool is called with a study id or uuid
+- THEN exactly one request SHALL be sent, a GET whose path names that study
+
+### Requirement: Reading properties changes nothing on the server
+
+`get_jatos_study_properties` SHALL send only GET requests, SHALL NOT request a study code, and SHALL return
+`run_url: null` with a `run_url_error` naming `get_jatos_study_url`. A study reference that is empty or contains
+characters other than letters, digits and hyphens SHALL be refused before any request, since it becomes part of
+the request path. No tool SHALL send a PATCH to `/studies/{id}/properties` or to `/batches/{id}`.
+
+#### Scenario: No write and no study code
+
+- WHEN `get_jatos_study_properties` is called
+- THEN no request other than GET SHALL be sent, and none to the `studyCodes` endpoint
+
+#### Scenario: An unusable study reference is refused before any request
+
+- WHEN the study reference is `..` or `7?x=1`
+- THEN the tool SHALL return an error and SHALL send no request
+
+### Requirement: Study members are reported as a count
+
+The properties response SHALL report the number of study members and SHALL NOT include their user names,
+which are often e-mail addresses.
+
+#### Scenario: Member names stay out
+
+- WHEN the server returns two members with user names
+- THEN the response SHALL carry `member_count` 2 and neither user name
+
+### Requirement: Inputs are returned both parsed and as stored
+
+The study, component and batch inputs SHALL be returned as stored and, when they parse as JSON, also as the
+parsed value; a value that does not parse SHALL be reported without failing the call. A server that returns
+the study input under `jsonData` SHALL be read the same way.
+
+#### Scenario: A study input in the old alias
+
+- WHEN the server returns `jsonData` `"{\"n\":3}"` and no `studyInput`
+- THEN the response's parsed study input SHALL be `{"n":3}`
+
+### Requirement: Batch discovery carries the batch properties
+
+`list_jatos_batches` SHALL additionally report, per batch, its uuid, `maxActiveMembers`, `maxTotalMembers`,
+`maxTotalWorkers`, comments and batch input, keeping its existing fields unchanged.
+
+#### Scenario: Existing fields stay
+
+- WHEN `list_jatos_batches` is called
+- THEN each batch SHALL still carry `batch_id`, `title`, `active`, `is_default` and `active_worker_types`
+
+### Requirement: The result file index includes results without content
+
+`export_jatos_result_files` SHALL give every component result in scope an index row, with an empty `data_file` and
+no files when the archive holds nothing for it, and SHALL name results without any content in
+`study_results_without_content`. It SHALL treat unusable metadata as `export_jatos_results` does.
+
+#### Scenario: A component result without content is in the index file
+
+- **WHEN** the metadata lists a component result for which the archive holds nothing
+- **THEN** `index.csv` and `index.json` SHALL each have a row for it
+
+### Requirement: Adoption tells when the export carries another study's uuid
+
+`build_jatos_study` SHALL still adopt a native export whose study uuid differs from the one the source
+already has, SHALL report both uuids in `adopt.uuid_mismatch`, and SHALL add a note.
+The note SHALL say that lab.js and jsPsych Builder write a new uuid on every export while an OSWeb export keeps
+its uuid, so a difference there probably means another experiment, and SHALL name the backup of the previous
+source when there is one. Otherwise `adopt.uuid_mismatch` SHALL be null. The update target is decided by the
+source, so without this a wrong export replaces another study's content under that study's uuid and title.
+
+#### Scenario: Another experiment's export
+
+- WHEN an export with study uuid B is adopted into a source with study uuid A
+- THEN the source SHALL keep A, and the response SHALL name both A and B
+
+#### Scenario: The same experiment exported again
+
+- WHEN the export's study uuid equals the source's
+- THEN `adopt.uuid_mismatch` SHALL be null
+
+#### Scenario: An export without a study file
+
+- WHEN a folder without a JAS file is adopted into an existing source
+- THEN `adopt.uuid_mismatch` SHALL be null
+
+### Requirement: A property the server did not send is distinguishable from an empty one
+
+The properties response SHALL list in `missing_fields` every study, component and batch property the server did
+not send. A property sent as null SHALL NOT be listed. A response without a batch list SHALL be reported as an
+error and SHALL NOT be presented as a study without batches.
+
+#### Scenario: An absent field is named and a null is not
+
+- WHEN a batch in the response has no `batchInput` key and its `maxTotalWorkers` is null
+- THEN `missing_fields` SHALL name that batch's `batchInput` and SHALL NOT name `maxTotalWorkers`
+

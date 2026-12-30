@@ -265,3 +265,51 @@ def test_study_title_refused_for_existing_source(tmp_path):
     r = build_jatos_study(str(src), str(tmp_path / "o.jzip"), adopt_from=str(native_export(tmp_path / "v.jzip")),
                           study_title="Other")
     assert r["ok"] is False and "title is kept" in r["error"]
+
+
+# ── an export that may belong to another study (openspec: warn-on-foreign-export-and-log-study-identity) ──
+
+def test_export_of_another_study_is_adopted_with_a_notice(tmp_path):
+    other = str(uuid.uuid4())
+    src = make_source(tmp_path / "src")
+    r = build_jatos_study(str(src), str(tmp_path / "o.jzip"),
+                          adopt_from=str(native_export(tmp_path / "b.jzip", study_uuid=other)))
+    assert r["ok"] is True, "a new uuid per export is normal for lab.js and jsPsych Builder"
+    assert _jas(src)["data"]["uuid"] == STUDY_UUID
+    assert r["adopt"]["uuid_mismatch"] == {"export": other, "source": STUDY_UUID}
+    note = next(n for n in r["adopt"]["notes"] if other in n)
+    for text in (STUDY_UUID, "lab.js", "jsPsych Builder", "OSWeb", r["adopt"]["backup_dir"]):
+        assert text in note
+
+
+@pytest.mark.parametrize("same", [STUDY_UUID, STUDY_UUID.upper()])
+def test_reexport_of_the_same_study_has_no_notice(tmp_path, same):
+    src = make_source(tmp_path / "src")
+    r = build_jatos_study(str(src), str(tmp_path / "o.jzip"),
+                          adopt_from=str(native_export(tmp_path / "b.jzip", study_uuid=same)))
+    assert r["ok"] is True and r["adopt"]["uuid_mismatch"] is None and r["adopt"]["notes"] == []
+
+
+def test_folder_without_a_study_file_has_no_uuid_notice(tmp_path):
+    src = make_source(tmp_path / "src")
+    folder = tmp_path / "plain"
+    folder.mkdir()
+    (folder / "index.html").write_text(WIRED_HTML)
+    r = build_jatos_study(str(src), str(tmp_path / "o.jzip"), adopt_from=str(folder))
+    assert r["ok"] is True and r["adopt"]["uuid_mismatch"] is None and r["adopt"]["notes"] == []
+
+
+def test_first_adoption_has_no_uuid_mismatch(tmp_path):
+    r = build_jatos_study(str(tmp_path / "new"), str(tmp_path / "o.jzip"),
+                          adopt_from=str(native_export(tmp_path / "b.jzip")))
+    assert r["ok"] is True and r["adopt"]["uuid_mismatch"] is None
+
+
+def test_seeded_adoption_reports_the_mismatch_once(tmp_path):
+    other = str(uuid.uuid4())
+    seed = make_source(tmp_path / "seed")
+    r = build_jatos_study(str(tmp_path / "new"), str(tmp_path / "o.jzip"), seed_from=str(seed),
+                          adopt_from=str(native_export(tmp_path / "b.jzip", study_uuid=other)))
+    assert r["ok"] is True, r
+    assert r["adopt"]["uuid_mismatch"] == {"export": other, "source": STUDY_UUID}
+    assert sum(other in n for n in r["adopt"]["notes"]) == 1

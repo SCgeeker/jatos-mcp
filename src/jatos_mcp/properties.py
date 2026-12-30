@@ -64,10 +64,27 @@ def normalize_component(c: dict, index: int) -> dict:
     return out
 
 
+def missing_fields(data: dict) -> list[str]:
+    """Properties the server did not send; one sent as null is not missing (openspec: read-one-study-only)."""
+    out = [f"study.{f}" for f in STUDY_FIELDS if f not in data]
+    if "studyInput" not in data and "jsonData" not in data:
+        out.append("study.studyInput")
+    for name, alias, fields in (("components", "componentList", (*COMPONENT_FIELDS, "componentInput")),
+                                ("batches", "batchList", (*BATCH_FIELDS, "batchInput"))):
+        for i, item in enumerate(_list(data, name, alias)):
+            if isinstance(item, dict):
+                out += [f"{name}[{i}].{f}" for f in fields if f not in item]
+    return out
+
+
 def normalize_study_properties(data) -> dict:
-    """``data`` of ``GET /studies/{id}/properties`` → study, components, batches, member_count."""
+    """``data`` of ``GET /studies/{id}/properties`` → study, components, batches, member_count,
+    missing_fields."""
     if not isinstance(data, dict):
         raise ValueError("the server's study properties are not a JSON object")
+    if not any(isinstance(data.get(n), list) for n in ("batches", "batchList")):
+        # every study has a batch: without the list this is not the answer that was asked for
+        raise ValueError("the server's study properties have no batches list")
     study = {"study_id": data.get("id"), "uuid": data.get("uuid")}
     for f in STUDY_FIELDS:
         study[f] = data.get(f)
@@ -83,4 +100,5 @@ def normalize_study_properties(data) -> dict:
         "batches": [normalize_batch(b, i) for i, b in
                     enumerate(_list(data, "batches", "batchList")) if isinstance(b, dict)],
         "member_count": len(members) if isinstance(members, list) else None,
+        "missing_fields": missing_fields(data),
     }

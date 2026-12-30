@@ -41,7 +41,7 @@ def test_data_and_files_are_written_unchanged(tmp_path):
     assert (out / "study_result_31/comp-result_102/data.txt").read_text() == "rt,correct\n412,1\n388,0\n"
     assert (out / "study_result_31/comp-result_102/files/voice.webm").read_bytes().startswith(b"\x1aE\xdf\xa3")
     assert (out / "study_result_32/comp_result_103/data.txt").read_text() == "free text, not JSON at all"
-    assert s["study_result_count"] == 2 and s["component_result_count"] == 3
+    assert s["study_result_count"] == 2 and s["component_result_count"] == 4
     assert s["data_file_count"] == 3 and s["uploaded_file_count"] == 1
     assert json.loads((out / "metadata.json").read_text())["apiVersion"] == "1.1.0"
 
@@ -56,7 +56,10 @@ def test_index_names_the_component_of_every_result(tmp_path):
     assert by[103]["study_result_id"] == 32 and by[103]["worker_id"] == 6
     assert by[103]["study_state"] == "STARTED"
     rows = list(csv.DictReader((tmp_path / "out" / "index.csv").open(encoding="utf-8")))
-    assert len(rows) == 3 and rows[1]["files"].endswith("voice.webm")
+    assert len(rows) == 4 and rows[1]["files"].endswith("voice.webm")
+    assert rows[3]["component_result_id"] == "104" and rows[3]["component_title"] == "Task"
+    assert rows[3]["data_file"] == "" and rows[3]["files"] == ""
+    assert by[104]["data_file"] is None and by[104]["files"] == []
 
 
 def test_component_result_without_any_content_is_reported(tmp_path):
@@ -69,6 +72,40 @@ def test_state_filter_keeps_only_that_state(tmp_path):
     assert s["study_result_count"] == 1 and s["skipped_by_state"] == 1
     assert not (tmp_path / "out" / "study_result_32").exists()
     assert s["component_results_without_content"] == []
+
+
+def _with_metadata(meta):
+    src, buf = zipfile.ZipFile(io.BytesIO(archive())), io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for n in src.namelist():
+            if n != "metadata.json":
+                zf.writestr(n, src.read(n))
+        if meta is not None:
+            zf.writestr("metadata.json", meta)
+    return buf.getvalue()
+
+
+def test_a_study_result_without_any_content_is_named(tmp_path):
+    meta = json.loads(zipfile.ZipFile(io.BytesIO(archive())).read("metadata.json"))
+    meta["data"][0]["studyResults"].append({"id": 33, "studyState": "ABORTED", "workerId": 8, "componentResults": [
+        {"id": 105, "componentId": 70, "componentUuid": "u-consent", "componentState": "ABORTED"}]})
+    s = unpack_results_archive(_with_metadata(json.dumps(meta)), tmp_path / "out")
+    assert s["study_results_without_content"] == [33] and s["study_result_count"] == 3
+    assert s["metadata_unavailable"] is False
+
+
+@pytest.mark.parametrize("meta", [None, "{broken", '{"error": 1}'])
+def test_unusable_metadata_is_reported_and_a_state_filter_refused(tmp_path, meta):
+    s = unpack_results_archive(_with_metadata(meta), tmp_path / "out")
+    assert s["metadata_unavailable"] is True and s["component_result_count"] == 3
+    with pytest.raises(ArchiveRefused, match="metadata.json"):
+        unpack_results_archive(_with_metadata(meta), tmp_path / "other", state_filter="FINISHED")
+    assert not (tmp_path / "other").exists()
+
+
+def test_data_of_an_unlisted_result_is_reported(tmp_path):
+    s = unpack_results_archive(_with_metadata('{"data": []}'), tmp_path / "out")
+    assert s["results_not_in_metadata"] == [31, 32] and s["metadata_unavailable"] is False
 
 
 @pytest.mark.parametrize("bad", ["../escape.txt", "study_result_1/comp-result_1/../../../x", "/abs.txt"])
@@ -118,7 +155,7 @@ def test_tool_unpacks_and_returns_jatos_fields(tmp_path, monkeypatch):
     _patch(monkeypatch, archive(), posts=posts)
     res = srv.export_jatos_result_files("http://x/", "tok", "7", str(tmp_path / "out"))
     assert res["ok"] is True, res
-    assert res["component_result_count"] == 3 and res["uploaded_file_count"] == 1
+    assert res["component_result_count"] == 4 and res["uploaded_file_count"] == 1
     for f in ("study_id", "study_uuid", "run_url", "jatos_gui_url"):
         assert f in res
     assert posts == [("http://x/jatos/api/v1/results", {"studyUuid": "uuid-7"})]

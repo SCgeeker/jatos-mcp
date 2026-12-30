@@ -312,6 +312,15 @@ FIRST_ADOPT_ONLINE_NOTE = (
     "the study's JATOS export (export_jatos_study), so the source starts with the online identity.")
 
 
+def _uuid_mismatch(exp_jas: dict | None, source_uuid) -> dict | None:
+    """Both study uuids when the export carries another one than the source, else None."""
+    exp_uuid = (exp_jas or {}).get("data", {}).get("uuid")
+    pair = [str(u or "").strip() for u in (exp_uuid, source_uuid)]
+    if not all(pair) or pair[0].lower() == pair[1].lower():
+        return None
+    return {"export": pair[0], "source": pair[1]}
+
+
 def _load_seed(seed_path: Path, work: Path) -> StudySource:
     """A JATOS export of the online study, used as the starting source (identity from the server)."""
     seed_dir = _unpack_export(seed_path, work, "seed")
@@ -367,7 +376,7 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
     with tempfile.TemporaryDirectory(prefix="jatos-mcp-adopt-") as tmp:
         work = Path(tmp)
         report: dict = {"first_time": first_time, "identity_created": [], "seeded_from": None,
-                        "notes": []}
+                        "uuid_mismatch": None, "notes": []}
         export_dir = _unpack_export(export_path, work, notes=report["notes"])
         exp_jas, export_assets = _export_jas_and_assets(export_dir)
         base = existing
@@ -387,11 +396,11 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
                                    "from the online study.")
             base = _load_seed(Path(seed_from), work)
             report["seeded_from"] = str(seed_from)
-            exp_uuid = (exp_jas or {}).get("data", {}).get("uuid")
-            if exp_uuid and exp_uuid != base.data.get("uuid"):
+            mismatch = report["uuid_mismatch"] = _uuid_mismatch(exp_jas, base.data.get("uuid"))
+            if mismatch:
                 report["notes"].append(
-                    f"The export's study uuid ({exp_uuid}) differs from the online study's "
-                    f"({base.data.get('uuid')}). Expected for lab.js and jsPsych Builder (new uuid per "
+                    f"The export's study uuid ({mismatch['export']}) differs from the online study's "
+                    f"({mismatch['source']}). Expected for lab.js and jsPsych Builder (new uuid per "
                     "export); for OSWeb it means the export belongs to another study. The online uuid "
                     "is kept.")
         if first_time and not seed_from:
@@ -418,6 +427,8 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
             if study_title:
                 raise AdoptRefused("study_title is only used when the source is created; the source's "
                                    "title is kept. Edit it in the source .jas.")
+            if not seed_from:
+                report["uuid_mismatch"] = _uuid_mismatch(exp_jas, base.data.get("uuid"))
             jas, pairing = _merged_jas(base, exp_jas, export_assets, component_map, components)
             report.update(pairing)
             # a source made before identity was required (e.g. an old OSWeb export) gets it now, once
@@ -460,6 +471,17 @@ def adopt_into_source(source_dir: str | Path, export_path: str | Path, *,
                 shutil.move(str(existing.assets_dir), backup / existing.assets_dir.name)
         shutil.move(str(staged / dir_name), source / dir_name)
         shutil.move(str(staged / jas_name), source / jas_name)
+
+    if report["uuid_mismatch"] and not seed_from:
+        # the source decides which online study is updated, so nothing later would notice a mix-up
+        m = report["uuid_mismatch"]
+        report["notes"].append(
+            f"CHECK BEFORE DEPLOYING: the export's study uuid ({m['export']}) differs from the source's "
+            f"({m['source']}). Normal for lab.js and jsPsych Builder, which write a new uuid on every "
+            "export. An OSWeb export keeps its uuid, so there it probably means the export of ANOTHER "
+            "experiment was adopted. The source kept its uuid and title but now holds this export's "
+            f"content; importing it would put that content into study {m['source']}. If it is the wrong "
+            f"export, adopt the right one. The previous source is in {backup}")
 
     report.update({
         "source_dir": str(source),

@@ -66,7 +66,11 @@ def server(monkeypatch):
             s = state["study"]
             return _Resp({"apiVersion": "1.1.0", "data": [{"id": s["id"], "uuid": s["uuid"],
                                                           "title": s["title"]}]})
-        if path == f"/jatos/api/v1/studies/{STUDY['id']}/properties":
+        if path in [f"/jatos/api/v1/studies/{ref}/properties" for ref in (STUDY["id"], UUID)]:
+            if "reply" in state:
+                if isinstance(state["reply"], Exception):
+                    raise state["reply"]
+                return state["reply"]
             s = dict(state["study"])
             if (params or {}).get("withComponentProperties") != "true":
                 s["components"] = [{"id": c["id"], "uuid": c["uuid"]} for c in s["components"]]
@@ -109,8 +113,60 @@ def test_reading_sends_only_get_and_no_study_code(server):
     assert all(m == "GET" for m, _, _ in server["log"])
     assert not any("studyCodes" in u for _, u, _ in server["log"])
     assert r["run_url"] is None and "get_jatos_study_url" in r["run_url_error"]
-    props_calls = [p for _, u, p in server["log"] if u.endswith("/42/properties")]
-    assert props_calls == [{"withComponentProperties": "true", "withBatchProperties": "true"}]
+
+
+# ── one study, one request (openspec: read-one-study-only; ported from the fork's PR #5) ──
+
+@pytest.mark.parametrize("ref", [UUID, "42", 42, f"  {UUID} "])
+def test_one_get_that_names_the_study(server, ref):
+    assert srv.get_jatos_study_properties(BASE, TOKEN, ref)["ok"] is True
+    assert server["log"] == [("GET", f"{BASE}/jatos/api/v1/studies/{str(ref).strip()}/properties",
+                              {"withComponentProperties": "true", "withBatchProperties": "true"})]
+
+
+@pytest.mark.parametrize("ref", ["", "   ", "..", "7/../8", "7?x=1", "a b"])
+def test_an_unusable_reference_is_refused_without_a_request(server, ref):
+    r = srv.get_jatos_study_properties(BASE, TOKEN, ref)
+    assert r["ok"] is False and "study_uuid_or_id" in r["error"]
+    assert server["log"] == []
+
+
+def test_nothing_is_missing_from_a_full_response(server):
+    assert srv.get_jatos_study_properties(BASE, TOKEN, UUID)["missing_fields"] == []
+
+
+def test_a_field_the_server_did_not_send_is_named_and_null_is_not(server):
+    s = server["state"]["study"]
+    del s["endRedirectUrl"], s["studyInput"]
+    s["components"] = [{k: v for k, v in STUDY["components"][0].items() if k != "reloadable"}]
+    s["batches"] = [STUDY["batches"][0],
+                    {k: v for k, v in STUDY["batches"][1].items() if k not in ("batchInput", "allowedWorkerTypes")}]
+    assert s["studyEntryMsg"] is None and s["batches"][1]["maxTotalWorkers"] is None
+    r = srv.get_jatos_study_properties(BASE, TOKEN, UUID)
+    assert r["ok"] is True
+    assert sorted(r["missing_fields"]) == sorted([
+        "study.endRedirectUrl", "study.studyInput", "components[0].reloadable",
+        "batches[1].batchInput", "batches[1].allowedWorkerTypes"])
+
+
+@pytest.mark.parametrize("body", [{"data": []}, {"data": {"id": 42, "uuid": UUID}}, [], {"data": None}])
+def test_an_unexpected_shape_is_an_error_not_an_empty_answer(server, body):
+    server["state"]["reply"] = _Resp(body)
+    r = srv.get_jatos_study_properties(BASE, TOKEN, UUID)
+    assert r["ok"] is False and r["error"] and "batches" not in r
+
+
+def test_a_connection_failure_is_reported_not_raised(server):
+    server["state"]["reply"] = httpx.ConnectError("refused")
+    r = srv.get_jatos_study_properties(BASE, TOKEN, UUID)
+    assert r["ok"] is False and "refused" in r["error"]
+
+
+def test_a_missing_credential_sends_no_request(server, monkeypatch):
+    monkeypatch.delenv("JATOS_TOKEN", raising=False)
+    monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
+    r = srv.get_jatos_study_properties(BASE, study_uuid_or_id=UUID)
+    assert r["ok"] is False and r["error"] and server["log"] == []
 
 
 def test_members_are_a_count_without_user_names(server):
@@ -139,6 +195,7 @@ def test_old_alias_and_bad_input_do_not_fail(server):
     r = srv.get_jatos_study_properties(BASE, TOKEN, UUID)
     assert r["ok"] is True
     assert r["study"]["study_input"]["value"] == {"n": 5}
+    assert r["missing_fields"] == []  # the alias counts as sent
     ci = r["components"][0]["component_input"]
     assert ci["raw"] == "{oops" and ci["value"] is None and "not valid JSON" in ci["error"]
 

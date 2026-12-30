@@ -1,7 +1,7 @@
 # Tasks — add-jatos-study-toolset
 
 > English translation of
-> [`openspec/changes/add-jatos-study-toolset/tasks.md`](../../openspec/changes/add-jatos-study-toolset/tasks.md).
+> [`openspec/changes/archive/2026-12-30-add-jatos-study-toolset/tasks.md`](../../openspec/changes/archive/2026-12-30-add-jatos-study-toolset/tasks.md).
 > The original is authoritative; if the two differ, follow the original.
 
 > Scope: packaging, checking, deployment, results retrieval. **Not** script generation or testing (each

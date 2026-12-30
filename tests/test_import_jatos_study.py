@@ -501,6 +501,15 @@ def test_import_error_carries_jatos_body(fake, tmp_path, source):
     assert "DELETE" not in fake.methods()
 
 
+@pytest.mark.parametrize("wrap", [True, False], ids=["enveloped", "top-level"])
+def test_import_reads_the_id_from_either_reply_shape(fake, tmp_path, source, wrap):
+    """JATOS 3.11.3 把 study 包在 data 裡，較舊的版本放在頂層。id 取自回應，不靠事後以 uuid 查。"""
+    study = {"id": 987654, "uuid": STUDY_UUID}
+    fake.import_body = {"apiVersion": "1.1.0", "data": study} if wrap else study
+    res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))
+    assert res["study_id"] == 987654, res
+
+
 def test_import_resolves_missing_id_by_uuid(fake, tmp_path, source):
     fake.import_body = {"apiVersion": "1.1.0", "data": {"uuid": STUDY_UUID}}
     res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))
@@ -560,3 +569,39 @@ def test_uploaded_archive_is_the_deterministic_build(fake, tmp_path, source):
     built = srv.build_jatos_study(str(source), str(tmp_path / "again.jzip"))
     assert built["build_id"] == res["build_id"]
     assert (tmp_path / "again.jzip").read_bytes() == jz.read_bytes()
+
+
+# ── the log names the study (openspec: warn-on-foreign-export-and-log-study-identity) ──
+
+def test_fresh_deployment_log_names_the_study(fake, tmp_path, source):
+    res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))
+    args = audit(tmp_path)[-1]["args"]
+    assert args["study_uuid"] == STUDY_UUID and args["study_id"] == res["study_id"]
+
+
+def test_update_log_lines_name_the_study(fake, tmp_path, source):
+    s = online(fake)
+    res = srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path), overwrite_study_id=s["id"])
+    assert res["ok"] is True, res
+    lines = audit(tmp_path)
+    assert [a["event"] for a in lines] == ["deployed", "updated-in-place"]
+    assert all((a["args"]["study_uuid"], a["args"]["study_id"]) == (STUDY_UUID, s["id"]) for a in lines)
+
+
+def test_refused_update_log_names_its_target(fake, tmp_path, source):
+    s = online(fake)
+    srv.import_jatos_study(BASE, "tok", str(source), str(tmp_path))
+    last = audit(tmp_path)[-1]
+    assert last["event"] == "refused-overwrite"
+    assert last["args"]["study_uuid"] == STUDY_UUID and last["args"]["study_id"] == s["id"]
+
+
+def test_refusals_before_the_server_is_asked_carry_the_uuid(fake, tmp_path, source, monkeypatch):
+    raw = make_source(tmp_path / "raw", data={"componentList": [{"title": "T", "htmlFilePath": "index.html"}]})
+    srv.import_jatos_study(BASE, "tok", str(raw), str(tmp_path))
+    monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
+    monkeypatch.delenv("JATOS_TOKEN", raising=False)
+    srv.import_jatos_study(BASE, "", str(source), str(tmp_path))
+    lines = audit(tmp_path)
+    assert [a["event"] for a in lines] == ["refused-unconverted", "refused-capability"]
+    assert all(a["args"]["study_uuid"] == STUDY_UUID for a in lines)

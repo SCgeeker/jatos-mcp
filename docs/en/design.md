@@ -1,7 +1,7 @@
 # Design — add-jatos-study-toolset
 
 > English translation of
-> [`openspec/changes/add-jatos-study-toolset/design.md`](../../openspec/changes/add-jatos-study-toolset/design.md).
+> [`openspec/changes/archive/2026-12-30-add-jatos-study-toolset/design.md`](../../openspec/changes/archive/2026-12-30-add-jatos-study-toolset/design.md).
 > The original is authoritative; if the two differ, follow the original.
 
 Each item is marked with a status: **ruled** (the user has ruled on it, or it carries over accepted

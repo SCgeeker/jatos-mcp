@@ -20,6 +20,7 @@
 import json as _json
 import os
 from pathlib import Path
+from typing import NamedTuple
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.prompts import base
@@ -238,8 +239,8 @@ _JATOS_WORKER_LABELS = {
 def _jatos_batch_list(url: str, token: str, study_id) -> tuple:
     """GET /studies/{id}/properties?withBatchProperties=true → (batches, error)。
 
-    batch 不可經 REST **建立**（v1.0.1 無此端點），但可以**讀取**——這兩件事在既有規範裡
-    曾被混為一談，導致三處 `/studies/properties` 呼叫都不帶查詢參數，整個 batch 維度看不見。
+    batch 可經 REST 讀寫（API 1.1.0），本工具集依政策只讀。早期把「不建立」誤當成「讀不到」，
+    導致三處 `/studies/properties` 呼叫都不帶查詢參數，整個 batch 維度看不見。
 
     回傳的順序即 `Study.batchList` 的順序（`@OrderColumn(name = "batchList_order")`），
     而 `Study.getDefaultBatch()` 就是 `batchList.get(0)`——也就是取碼時省略 `batchId` 的落點。
@@ -456,8 +457,8 @@ def list_jatos_batches(url: str, token: str = "", study_uuid_or_id: str = "") ->
     沒有這個工具，呼叫端無從得知某個 batch 到底發得出哪一種連結，於是一個 None 的
     run_url 與連線失敗、token 失效、study 不存在長得完全一樣。
 
-    唯讀：只發 GET，不建立、不啟用、不停用任何東西（v1.0.1 也沒有 batch 建立端點，
-    那是 GUI 工作）。`is_default` 標記 `Study.batchList[0]`，即取碼時省略 batchId 的落點。
+    唯讀：只發 GET，不建立、不啟用、不停用任何東西（API 1.1.0 做得到，
+    本工具集依政策不做）。`is_default` 標記 `Study.batchList[0]`，即取碼時省略 batchId 的落點。
     `active_worker_types` 是 JATOS 的 `WORKER_TYPE` 常數（MTurk 為 "MT"），
     `active_worker_labels` 是對應的 GUI 標籤。
     """
@@ -493,8 +494,8 @@ def list_jatos_batches(url: str, token: str = "", study_uuid_or_id: str = "") ->
 def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str = "") -> dict:
     """讀取一個 study 的完整屬性：study 本身、每個 component、每個 batch（唯讀）。
 
-    只發 GET：一次 `GET /studies/{id}/properties?withComponentProperties=true&withBatchProperties=true`
-    （另加找 study 用的 `GET /studies/properties`）。不寫入、不取 study code，所以 `run_url` 恆為 null；
+    只發一個 GET：`GET /studies/{id 或 uuid}/properties?withComponentProperties=true&withBatchProperties=true`，
+    不讀整個帳號的 study 清單。不寫入、不取 study code，所以 `run_url` 恆為 null；
     要受試連結請用 get_jatos_study_url。
 
     回傳：
@@ -505,27 +506,28 @@ def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str 
     - `batches`：每個的 id、uuid、title、active、is_default、人數上限（maxActiveMembers、
       maxTotalMembers、maxTotalWorkers）、allowedWorkerTypes、comments、`batch_input`。
     - `member_count`：study 成員人數。不回使用者名稱（常是電子郵件）。
+    - `missing_fields`：伺服器沒有回傳的欄位。它們在結果裡是 null，但意思是「不知道」，不是「值為空」。
 
     編輯這些屬性請在 JATOS 網頁上進行：jatos-mcp 刻意不提供（design D7 與已知限制），
     雖然 JATOS API 1.1.0 有 PATCH 端點。openspec: add-jatos-properties-read。
     """
+    import re
+
     import httpx
 
     url = _jatos_base(url)
     nulls = {"study_id": None, "study_uuid": None, "run_url": None, "jatos_gui_url": None,
              "run_url_error": None}
+    ref = str(study_uuid_or_id if study_uuid_or_id is not None else "").strip()
+    # ref 會成為網址路徑的一段；空值或 `..`、`?` 會改變請求的對象。
+    if not re.fullmatch(r"[0-9A-Za-z-]+", ref):
+        return {"ok": False, "error": "study_uuid_or_id 須為 study 的 id 或 uuid（僅限英數字與連字號）", **nulls}
     token, _cred_err = _resolve_jatos_token(url, token)
     if _cred_err:
         return {"ok": False, "error": _cred_err, **nulls}
-    if not str(study_uuid_or_id or "").strip():
-        return {"ok": False, "error": "study_uuid_or_id is required（study 的 id 或 uuid）", **nulls}
-    resolved = _jatos_resolve_study(url, token, study_uuid_or_id, with_run_url=False)
-    jf = {k: resolved.get(k) for k in nulls}
-    if not resolved.get("ok"):
-        return {"ok": False, "error": resolved.get("error", "study not found"), **jf}
     try:
         r = httpx.get(
-            f"{url}/jatos/api/v1/studies/{resolved['study_id']}/properties",
+            f"{url}/jatos/api/v1/studies/{ref}/properties",
             headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
             params={"withComponentProperties": "true", "withBatchProperties": "true"},
             timeout=15,
@@ -533,7 +535,7 @@ def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str 
         r.raise_for_status()
         body = r.json()
     except Exception as e:
-        return {"ok": False, "error": f"無法讀取 study properties：{_jatos_exc_text(e)}", **jf}
+        return {"ok": False, "error": f"無法讀取 study properties：{_jatos_exc_text(e)}", **nulls}
     try:
         from .properties import normalize_study_properties
     except ImportError:  # started as a script (BUG-019)
@@ -542,8 +544,10 @@ def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str 
     try:
         props = normalize_study_properties(data)
     except ValueError as e:
-        return {"ok": False, "error": str(e), **jf}
+        return {"ok": False, "error": str(e), **nulls}
     s = props["study"]
+    jf = {"study_id": s["study_id"], "study_uuid": s["uuid"], "run_url": None,
+          "jatos_gui_url": f"{url}/jatos/user#study/{s['study_id']}", "run_url_error": _NO_STUDY_CODE}
     summary = (f"study {s['study_id']}「{s['title']}」：{len(props['components'])} 個 component、"
                f"{len(props['batches'])} 個 batch")
     return {"ok": True, "summary": summary, "api_version": body.get("apiVersion")
@@ -560,6 +564,14 @@ def get_jatos_study_properties(url: str, token: str = "", study_uuid_or_id: str 
 #   →只以 study_result_<id> 抓 result id、`*/data.txt` 泛匹配，不硬編 component 資料夾格式。
 
 _JATOS_RESULT_META_COLS = ("jatos_result_id", "worker_id", "studyState")
+# 附檔 <檔名>.results.csv 的欄位：每筆結果一列，含沒有留下資料的
+_JATOS_RESULT_LIST_COLS = _JATOS_RESULT_META_COLS + ("row_count", "data_status", "list_complete")
+
+
+_NO_STUDY_CODE = ("本工具刻意不取 study code：取碼並非唯讀動作"
+                  "（JATOS 在該 batch／型態尚無 StudyLink 時會建立一筆），"
+                  "發現工具不應在伺服器留下資料列。"
+                  "需要受試連結請用 get_jatos_study_url（可帶 batch_id 與 worker_type）。")
 
 
 def _jatos_resolve_study(url: str, token: str, study_uuid_or_id, batch_id=None,
@@ -600,10 +612,7 @@ def _jatos_resolve_study(url: str, token: str, study_uuid_or_id, batch_id=None,
             # 此型態）。這裡是第五種：功能正常，只是依設計不取。讓它跟著 None，
             # 等於把唯一能行動的那一種，弄得跟四種不能行動的一模一樣。
             run_url, study_code = None, None
-            run_url_error = ("本工具刻意不取 study code：取碼並非唯讀動作"
-                             "（JATOS 在該 batch／型態尚無 StudyLink 時會建立一筆），"
-                             "發現工具不應在伺服器留下資料列。"
-                             "需要受試連結請用 get_jatos_study_url（可帶 batch_id 與 worker_type）。")
+            run_url_error = _NO_STUDY_CODE
         return {
             "ok": True,
             "study_id": sid,
@@ -741,62 +750,140 @@ def _jatos_result_selector(url: str, token: str, study_id, study_uuid, batch_id)
     return {"batchId": batch_id}, None
 
 
+class _ResultsArchive(NamedTuple):
+    """一份 results zip 攤平後的內容。權威集合是 metadata.json，不是「哪些資料檔存在」。"""
+    records: list
+    result_ids: list                    # 範圍內的每一筆結果，不論有沒有資料
+    bad_lines: int
+    results_without_rows: list          # 有資料檔，卻一列都沒進來（BUG-016）
+    results_without_data_file: list     # 封存裡沒有任何資料檔（BUG-026）
+    component_results_without_data_file: list
+    metadata_unavailable: bool
+    results_not_in_metadata: list       # 有資料檔，metadata 卻沒列出
+    result_rows: list                   # 附檔的列
+
+
 def _records_from_results_zip(zip_bytes: bytes, state_filter: str = "",
-                             include_context: bool = True) -> tuple:
-    """results zip → `(records, result_ids, bad_lines, empty_result_ids)`。
+                             include_context: bool = True, component_filter: str = "") -> _ResultsArchive:
+    """results zip → `_ResultsArchive`。篩選條件無法套用時 raise ArchiveRefused。
 
     每列前置 jatos_result_id/worker_id/studyState（自 zip 內 root metadata.json 依
-    study_result_<id> join）。state_filter 非空時只收該 state 的 result。資料夾容忍
-    comp-result（hyphen）與 comp_result（underscore）（JATOS 版本差異）。
+    study_result_<id> join）。資料夾容忍 comp-result（hyphen）與 comp_result（underscore）
+    （JATOS 版本差異）。
 
-    `empty_result_ids` 列出「出現在封存裡卻一列都沒進來」的 result（BUG-016）：
-    舊碼把這種 result 照常算進 `result_ids`，於是呼叫端看到 `result_count: 4`、
-    `row_count: 354`、`ok: true`——**摘要主動聲稱那些資料在裡面**。回報一筆卻一列
-    都沒有，比乾脆省略它更糟。
+    結果集合取自 metadata.json：JATOS 不為沒有資料的 component result 建立任何項目，所以從
+    data.txt 列舉會讓「開了頁面卻沒留下資料」的受試者整個消失，招募與流失的分母因此算錯。
+
+    `component_filter`：JATOS 對 selector 取聯集，無法在伺服器端縮到一個 component，
+    只能在這裡依 metadata 的 componentId 篩選。
 
     `include_context`：把該 result 的 context 攤平後補進它的每一列（預設開）。
     會加寬 header，故留給呼叫端關閉。
     """
     import io as _io
-    import json as _j
     import re as _re2
     import zipfile as _zip
+    try:
+        from .results_archive import ArchiveRefused, read_result_metadata, refuse_unusable_metadata
+    except ImportError:
+        from results_archive import ArchiveRefused, read_result_metadata, refuse_unusable_metadata
 
     zf = _zip.ZipFile(_io.BytesIO(zip_bytes))
-    meta_map: dict = {}
-    try:
-        meta = _j.loads(zf.read("metadata.json").decode("utf-8", "replace"))
-        studies = meta.get("data", []) if isinstance(meta, dict) else (meta or [])
-        for s in studies if isinstance(studies, list) else []:
-            for sr in s.get("studyResults", []):
-                meta_map[int(sr.get("id"))] = (sr.get("workerId"), sr.get("studyState"))
-    except Exception:
-        meta_map = {}
+    entries = []
+    for name in sorted(n for n in zf.namelist() if n.endswith("data.txt")):
+        m = _re2.search(r"study_result_(\d+)/comp[-_]result_(\d+)/data\.txt$", name.replace("\\", "/"))
+        if m:
+            entries.append((name, int(m.group(1)), int(m.group(2))))
+
+    meta = read_result_metadata(zf)
+    filters = " and ".join(f for f, on in (("state", state_filter), ("component_id", component_filter)) if on)
+    refuse_unusable_metadata(meta, bool(entries), filters)
+
+    scope: dict = {}        # result id → 範圍內的 component result id；None＝metadata 沒有記載
+    unlisted: set = set()
+    for rid, sr in (meta or {}).items():
+        comps = sr.get("componentResults")
+        if component_filter and (comps is None or any("componentId" not in c for c in comps)):
+            raise ArchiveRefused(f"metadata.json does not say which component the data of result {rid} "
+                                 "belongs to, so component_id cannot be applied; nothing was written")
+        if state_filter and sr.get("studyState") != state_filter:
+            continue
+        if component_filter:
+            comps = [c for c in comps if str(c["componentId"]) == component_filter]
+            if not comps:
+                continue
+        scope[rid] = None if comps is None else {int(c["id"]) for c in comps}
+    for _name, rid, crid in entries:
+        sr = (meta or {}).get(rid)
+        if meta is not None and (sr is None or (
+                sr.get("componentResults") is not None
+                and crid not in {int(c["id"]) for c in sr["componentResults"]})):
+            unlisted.add(rid)
+        if sr is None and not filters:
+            scope.setdefault(rid, None)
+
     records: list = []
-    result_ids: list = []
     bad_lines = 0
     rows_per_rid: dict = {}
-    for name in sorted(n for n in zf.namelist() if n.endswith("data.txt")):
-        m = _re2.search(r"study_result_(\d+)", name)
-        if not m:
+    files_seen: set = set()
+    for name, rid, crid in entries:
+        if rid not in scope or (component_filter and crid not in scope[rid]):
             continue
-        rid = int(m.group(1))
-        worker_id, state = meta_map.get(rid, (None, None))
-        if state_filter and state != state_filter:
-            continue
-        if rid not in result_ids:
-            result_ids.append(rid)
+        files_seen.add((rid, crid))
+        sr = (meta or {}).get(rid, {})
         rows, ctx, bad = _parse_data_txt(zf.read(name).decode("utf-8", "replace"))
         bad_lines += bad
         flat_ctx = _flatten_context(ctx) if (include_context and ctx) else {}
         rows_per_rid[rid] = rows_per_rid.get(rid, 0) + len(rows)
         for rec in rows:
-            merged = {"jatos_result_id": rid, "worker_id": worker_id, "studyState": state}
+            merged = {"jatos_result_id": rid, "worker_id": sr.get("workerId"),
+                      "studyState": sr.get("studyState")}
             merged.update(flat_ctx)
             merged.update(rec)
             records.append(merged)
-    empty_result_ids = [r for r in result_ids if not rows_per_rid.get(r)]
-    return records, result_ids, bad_lines, empty_result_ids
+
+    result_ids = sorted(scope)
+    list_complete = "true" if meta is not None and not unlisted else "false"
+    result_rows = []
+    for rid in result_ids:
+        sr = (meta or {}).get(rid, {})
+        n = rows_per_rid.get(rid)
+        result_rows.append({
+            "jatos_result_id": rid, "worker_id": sr.get("workerId"), "studyState": sr.get("studyState"),
+            "row_count": n or 0,
+            "data_status": "no_data_file" if n is None else ("data" if n else "no_rows"),
+            "list_complete": list_complete})
+    return _ResultsArchive(
+        records, result_ids, bad_lines,
+        [r for r in result_ids if rows_per_rid.get(r) == 0],
+        [r for r in result_ids if r not in rows_per_rid],
+        [{"study_result_id": rid, "component_result_id": crid}
+         for rid in result_ids for crid in sorted(scope[rid] or ()) if (rid, crid) not in files_seen],
+        meta is None, sorted(unlisted), result_rows)
+
+
+def _write_results_csv(path: Path, columns, rows: list) -> None:
+    """UTF-8、逗號、全欄雙引號、header 首列；缺欄留空。"""
+    import csv as _csv
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        w = _csv.DictWriter(f, fieldnames=columns, extrasaction="ignore", restval="",
+                            quoting=_csv.QUOTE_ALL)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def _companion_path_error(path: Path) -> str | None:
+    """附檔路徑上若已有不是本工具寫的東西，回錯誤訊息：使用者只指定了主 CSV，不該因此失去別的檔案。"""
+    import csv as _csv
+    if not path.exists():
+        return None
+    try:
+        with open(path, encoding="utf-8", errors="replace", newline="") as f:
+            if next(_csv.reader(f), None) == list(_JATOS_RESULT_LIST_COLS):
+                return None
+    except (OSError, _csv.Error) as e:
+        return f"無法檢查既有的附檔 {path}（{type(e).__name__}）；未匯出。"
+    return f"{path} 已存在，而且不是本工具寫的結果清單；為免覆蓋，未匯出。請改用別的 out_csv 檔名。"
 
 
 @mcp.tool()
@@ -810,9 +897,16 @@ def export_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", 
     state 非空時只匯出該 studyState 的 result（FINISHED/STARTED/DATA_RETRIEVED/ABORTED/FAIL/PRE）。
     JATOS 欄位一律隨附；失敗不 throw，回 {ok:false, error, <JATOS 欄位=null>}。
 
-    回應另帶 `unparsed_lines`（剝殼後仍無法解析的行數）與 `results_without_rows`
-    （出現在封存裡卻一列都沒進來的 result id）——BUG-016 之所以活了那麼久，正是因為
-    解析失敗完全無聲：沒有例外、沒有警告、`row_count` 是個看起來正常的數字。
+    `result_count` 是範圍內的每一筆結果，含沒有留下資料的受試者。缺資料分開回報：
+    `results_without_data_file`（沒有資料檔）、`results_without_rows`（有檔但一列都沒有）、
+    `component_results_without_data_file`、`unparsed_lines`（無法解析的行數）。
+    另寫一份 `<檔名>.results.csv`（回應的 `results_csv`）：每筆結果一列，data_status 為
+    data／no_rows／no_data_file；list_complete 為 false 表示清單可能不完整。
+    主 CSV 不為沒有資料的受試者加列。
+
+    component_id：只取該 component 的資料；不屬於這個 study 就拒絕。
+    `metadata_unavailable: true` 表示封存的 metadata.json 缺失或損毀，此時沒有資料的受試者無從得知，
+    state 與 component_id 也無法套用（會拒絕）。`results_not_in_metadata`：有資料但 metadata 沒列出的結果。
 
     `include_context=True` 時，把每個 result 的 context（瀏覽器／螢幕／開始時間／
     JATOS 版本）攤平成欄位補進它的每一列。**context 只有按過「結束」的 result 才有**，
@@ -821,9 +915,19 @@ def export_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", 
     `with_run_url` defaults to False: asking JATOS for a study code is not read-only (it creates a
     study link when the batch has none), so `run_url` is null and `run_url_error` says why.
     Pass True to get the participant link of the same batch."""
-    import csv as _csv
     import httpx
     url = _jatos_base(url)  # harden-jatos-client：尾斜線／/jatos 後綴由工具吸收
+    component_id = str(component_id or "").strip()
+    path_err = None
+    if not str(out_csv or "").strip():
+        path_err = "out_csv is required: the CSV file to write"
+    else:
+        out_path = Path(out_csv).resolve()
+        list_path = out_path.with_name(out_path.stem + ".results.csv")
+        path_err = _companion_path_error(list_path)
+    if path_err:
+        return {"ok": False, "error": path_err, "study_id": None, "study_uuid": None,
+                "run_url": None, "jatos_gui_url": None, "run_url_error": None}
 
     token, _cred_err = _resolve_jatos_token(url, token)
     if _cred_err:
@@ -846,30 +950,37 @@ def export_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", 
         if sel_err:
             return {"ok": False, "error": sel_err, **jf}
         if component_id:
-            params["componentId"] = component_id
+            # 不送 componentId：JATOS 對 selector 取聯集，送了不會縮小範圍，component 屬於別的 study 時
+            # 還會混進那個 study 的資料。先驗歸屬，下載後再依 metadata 篩選。
+            detail, detail_err = _jatos_study_detail(url, token, resolved["study_id"])
+            if detail_err:
+                return {"ok": False, "error": f"無法確認 component {component_id} 是否屬於這個 study"
+                                              f"（{detail_err}）；未匯出。", **jf}
+            known = [c.get("id") for c in detail["components"]]
+            if component_id not in {str(k) for k in known}:
+                return {"ok": False, "error": f"已拒絕：component {component_id} 不屬於 study "
+                                              f"{resolved['study_id']}（它的 component：{known}）。", **jf}
         r = httpx.post(f"{url}/jatos/api/v1/results", headers=headers, params=params, timeout=120)
         r.raise_for_status()
-        records, result_ids, bad_lines, empty_ids = _records_from_results_zip(
-            r.content, state_filter=state, include_context=include_context)
-        columns = list(_JATOS_RESULT_META_COLS)
-        seen = set(columns)
-        for rec in records:
-            for k in rec:
-                if k not in seen:
-                    seen.add(k)
-                    columns.append(k)
-        out_path = str(Path(out_csv).resolve())
-        with open(out_path, "w", encoding="utf-8", newline="") as f:
-            w = _csv.DictWriter(f, fieldnames=columns, extrasaction="ignore",
-                                restval="", quoting=_csv.QUOTE_ALL)
-            w.writeheader()
-            for rec in records:
-                w.writerow(rec)
+        res = _records_from_results_zip(r.content, state_filter=state, include_context=include_context,
+                                        component_filter=component_id)
+        columns = list(dict.fromkeys([*_JATOS_RESULT_META_COLS, *(k for rec in res.records for k in rec)]))
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            _write_results_csv(out_path, columns, res.records)
+            _write_results_csv(list_path, _JATOS_RESULT_LIST_COLS, res.result_rows)
+        except OSError as e:
+            return {"ok": False, "error": f"寫檔失敗（{_jatos_exc_text(e)}）。{out_path.name} 與 "
+                                          f"{list_path.name} 可能不完整或彼此不一致，請排除後重新匯出。", **jf}
         # BUG-016：壞行與零列 result 一律回報。壞行不使匯出失敗——其餘列仍值得寫出，
         # 為了一行壞掉而拒絕全部，是拿一個損失換一個更大的損失。
-        return {"ok": True, **jf, "out_csv": out_path, "row_count": len(records),
-                "columns": columns, "result_count": len(result_ids),
-                "unparsed_lines": bad_lines, "results_without_rows": empty_ids}
+        return {"ok": True, **jf, "out_csv": str(out_path), "results_csv": str(list_path),
+                "row_count": len(res.records), "columns": columns, "result_count": len(res.result_ids),
+                "unparsed_lines": res.bad_lines, "results_without_rows": res.results_without_rows,
+                "results_without_data_file": res.results_without_data_file,
+                "component_results_without_data_file": res.component_results_without_data_file,
+                "metadata_unavailable": res.metadata_unavailable,
+                "results_not_in_metadata": res.results_not_in_metadata}
     except Exception as e:
         return {"ok": False, "error": _jatos_exc_text(e), **jf}
 
@@ -893,7 +1004,9 @@ def export_jatos_result_files(url: str, token: str = "", study_uuid_or_id: str =
     batch_id：只取該 batch（歸屬由本工具驗證，見 export_jatos_results）。state：只留該 studyState
     的結果（FINISHED 等；client-side 過濾）。唯讀：只發 GET 與取結果的 POST，不刪除、不改動伺服器。
     回傳 out_dir、index_json、index_csv、各項計數、component_results_without_content
-    （metadata 有列、封存裡卻沒有任何內容的 component result），以及 JATOS 欄位。
+    （metadata 有列、封存裡卻沒有任何內容的 component result；索引裡也有它的列）、
+    study_results_without_content、metadata_unavailable（metadata.json 缺失或損毀，此時帶 state 會拒絕）、
+    results_not_in_metadata，以及 JATOS 欄位。
     """
     import httpx
     try:
@@ -1813,6 +1926,7 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
     ── 稽核（JATOS_MCP_AUDIT_LOG，token 一律遮蔽）───────────────────────────
       refused-capability；refused-unconverted；refused-overwrite（``reason`` 可能為 locked／
       same-title／study-input／content-change）；deployed；授權覆蓋另記 updated-in-place。
+      讀得到來源之後的每一筆都帶 study_uuid；deployed、updated-in-place 與針對既有 study 的拒絕另帶 study_id。
 
     回傳 study_uuid、study_id、run_url、study_code、jatos_gui_url、build_id、components
     （matched／added／deactivated）、content_check、study_input_check、preserved_settings、
@@ -1858,6 +1972,8 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
     try:
         src = load_source(source_p)
         report = check_source(src)
+        if isinstance(src.data.get("uuid"), str):
+            audit_args["study_uuid"] = src.data["uuid"]
     except Exception as e:
         return _jatos_refusal(f"已拒絕部署：無法讀取 study 來源目錄（{type(e).__name__}: {e}）。")
     if not report["ok"]:
@@ -1953,6 +2069,8 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
             study_uuid=study_uuid)
 
     existing = next((s for s in existing_studies if s.get("uuid") == study_uuid), None)
+    if existing is not None:
+        audit_args["study_id"] = existing.get("id")
 
     # ── 身分撞號（與 check_jatos_study_identity 同一份比對）──────────
     # component uuid 屬於別的 study：JATOS 會在上傳之後回 403，這裡在上傳之前就說清楚。
@@ -2122,6 +2240,7 @@ def import_jatos_study(url: str, token: str = "", source_dir: str = "", jzip_dir
                                 "換成新身分後再匯入。")
             return fail
         study_id, study_uuid = _parse_import(r)
+        audit_args.update(study_uuid=study_uuid, study_id=study_id or None)
 
         # 讀回驗證：保留值本應由 .jas 在匯入時套用；未生效者才以 PATCH 後備。
         preserved = {"study": dict(preserve["study"]),

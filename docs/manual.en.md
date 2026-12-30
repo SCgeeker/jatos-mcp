@@ -236,8 +236,9 @@ Two things to note:
   session**. Editing the wrong file looks fine, but the gate does not open.
 
 Every deployment, deletion and refusal is written to the audit log (JSON Lines), at the path given by
-`JATOS_MCP_AUDIT_LOG`, default `~/.jatos-mcp/audit.jsonl`. Records say where the token came from (argument,
-credentials file, environment variable), never the token itself.
+`JATOS_MCP_AUDIT_LOG`, default `~/.jatos-mcp/audit.jsonl`. Records name the study (`study_id`,
+`study_uuid`) and say where the token came from (argument, credentials file, environment variable), never the
+token itself.
 
 ## 5. Common workflows
 
@@ -280,6 +281,10 @@ build_jatos_study(source_dir="./my-study", adopt_from="./exports/my-study-v3.jzi
   exported component; `null` means a new component).
 - Adoption **rewrites the source directory**; the old version stays in `<source>.adopt-backup/`. A result
   with errors is not swapped in.
+- When the export's study uuid is not the source's, the result has `adopt.uuid_mismatch` with both uuids, and
+  `adopt.notes` explains it. That is normal for lab.js and jsPsych Builder, which change the uuid on every
+  export; OpenSesame/OSWeb keeps its uuid, so there it means **the wrong export was probably given**. The source
+  keeps its own title, so the title comparison at import cannot see it: check before importing.
 
 **The study is already on JATOS** (for example published earlier with OSWeb's "Publish to JATOS"): the first
 adoption must be based on the online version, or the next import adds a component and makes the online one
@@ -346,8 +351,13 @@ Packaging the same source twice gives the same `build_id`.
    - **Any other shape, or uploaded files** (CSV, plain text, recordings, images):
      `export_jatos_result_files(…, out_dir="./raw")` writes them as they are, with an `index.csv` stating
      which component each piece of data belongs to.
-3. Check `unparsed_lines` and `results_without_rows` in the response: anything other than 0 means some data
-   did not make it into the CSV.
+3. Count participants from `<name>.results.csv`, which the export writes next to the main CSV (`results_csv` in
+   the response): one row per result, including those without data. `data_status` is `data`, `no_rows` (a data
+   file, but no row came from it) or `no_data_file`. The main CSV has trial rows only, so participants who left
+   no data are not in it.
+4. Check `unparsed_lines`, `results_without_rows`, `results_without_data_file` and
+   `component_results_without_data_file` in the response: anything other than 0 or an empty list means some data
+   is missing from the CSV.
 
 `include_context=True` adds browser, screen, start time and similar columns to every row. Only results whose
 participants reached the end have these fields, so **do not use their absence as a reason to exclude
@@ -402,9 +412,10 @@ get_jatos_study_properties(url, study_uuid_or_id=1234)
 
 or `jatos-cli properties 1234 --url …`. The response has the study's properties (including the six online
 settings kept on import), every component in order with its input, every batch with its member limits, worker
-types, comments and input, and `member_count` (members' user names are never returned). Inputs come as `raw`
+types, comments and input, and `member_count` (members' user names are never returned). `missing_fields` lists
+properties the server did not send: they show as null but mean "unknown", not "empty". Inputs come as `raw`
 (as stored) and `value` (parsed JSON); compare `value`, because JATOS may re-space the stored text. The call
-sends GET requests only and does not create a study code. To change a setting, use the JATOS web interface.
+sends one GET for that study only and does not create a study code. To change a setting, use the JATOS web interface.
 
 ## 6. Tool reference
 
@@ -427,12 +438,12 @@ own fields; on failure `ok: false` plus `error`. Tools that act on one study alw
 | `list_jatos_studies` | `url`, `token` | study list: `id`, `uuid`, `title`, `locked` |
 | `get_jatos_study_url` | `url`, `study_uuid`, `batch_id`, `worker_type` | `run_url` (study-code link), `study_code` |
 | `list_jatos_batches` | `url`, `study_uuid_or_id` | each batch's `active_worker_types`, `is_default`, member limits (`maxActiveMembers`, `maxTotalMembers`, `maxTotalWorkers`), `uuid`, `comments`, `batch_input` |
-| `get_jatos_study_properties` | `url`, `study_uuid_or_id` | `study` (all study properties, `study_input` as `raw` and parsed `value`), `components` (in order, with `component_input`), `batches`, `member_count` (no user names); one GET, no study code |
+| `get_jatos_study_properties` | `url`, `study_uuid_or_id` | `study` (all study properties, `study_input` as `raw` and parsed `value`), `components` (in order, with `component_input`), `batches`, `member_count` (no user names), `missing_fields`; one GET, no study code |
 | `check_jatos_study_identity` | `url`, `source_dir` | `combination`, `collisions`, `advice`, `online_study`, `online_components`, `deployer` |
 | `check_jatos_study_input` | `url`, `source_dir`, `write_back` | `same`, `only_in_source`, `only_on_server`, `changed`, `written_back` |
 | `export_jatos_study` | `url`, `study_uuid_or_id`, `out_path` | `jzip_path`, `bytes` |
 | `list_jatos_results` | `url`, `study_uuid_or_id`, `batch_id`, `with_run_url` | `result_total`, `by_state`, `worker_count` |
-| `export_jatos_results` | `url`, `study_uuid_or_id`, `out_csv`, `batch_id`, `component_id`, `state`, `include_context`, `with_run_url` | `out_csv`, `row_count`, `result_count`, `unparsed_lines`, `results_without_rows` |
+| `export_jatos_results` | `url`, `study_uuid_or_id`, `out_csv`, `batch_id`, `component_id`, `state`, `include_context`, `with_run_url` | `out_csv`, `row_count`, `results_csv`, `result_count`, `unparsed_lines`, `results_without_rows`, `results_without_data_file`, `component_results_without_data_file` |
 | `export_jatos_result_files` | `url`, `study_uuid_or_id`, `out_dir`, `batch_id`, `state` | `out_dir`, `index_json`, `index_csv`, counts, `component_results_without_content` |
 
 `check_jatos_study_input(write_back=True)` rewrites the local source `.jas`, not the server.
