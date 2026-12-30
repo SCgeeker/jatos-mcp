@@ -761,6 +761,23 @@ class _ResultsArchive(NamedTuple):
     metadata_unavailable: bool
     results_not_in_metadata: list       # 有資料檔，metadata 卻沒列出
     result_rows: list                   # 附檔的列
+    renamed_columns: dict               # 與 JATOS 欄位同名的腳本變數 → 改用的欄名
+
+
+def _free_script_names(names: set) -> dict:
+    """與 JATOS 識別欄同名的腳本變數各改叫什麼。`names` 是所有列用到的變數名。
+
+    識別欄必須是 JATOS 的值，否則受試者會對錯人；腳本的值也是資料，所以改名而不丟棄。
+    新名字不得又撞上別的變數，故逐次再加前綴。
+    """
+    renamed: dict = {}
+    for col in _JATOS_RESULT_META_COLS:
+        if col in names:
+            new = f"script_{col}"
+            while new in names:
+                new = f"script_{new}"
+            renamed[col] = new
+    return renamed
 
 
 def _records_from_results_zip(zip_bytes: bytes, state_filter: str = "",
@@ -779,6 +796,8 @@ def _records_from_results_zip(zip_bytes: bytes, state_filter: str = "",
 
     `include_context`：把該 result 的 context 攤平後補進它的每一列（預設開）。
     會加寬 header，故留給呼叫端關閉。
+
+    與識別欄同名的變數改名後保留（`_free_script_names`），對應寫在 `renamed_columns`。
     """
     import io as _io
     import re as _re2
@@ -822,7 +841,7 @@ def _records_from_results_zip(zip_bytes: bytes, state_filter: str = "",
         if sr is None and not filters:
             scope.setdefault(rid, None)
 
-    records: list = []
+    logged: list = []       # (result id, 該列的變數)
     bad_lines = 0
     rows_per_rid: dict = {}
     files_seen: set = set()
@@ -830,17 +849,20 @@ def _records_from_results_zip(zip_bytes: bytes, state_filter: str = "",
         if rid not in scope or (component_filter and crid not in scope[rid]):
             continue
         files_seen.add((rid, crid))
-        sr = (meta or {}).get(rid, {})
         rows, ctx, bad = _parse_data_txt(zf.read(name).decode("utf-8", "replace"))
         bad_lines += bad
         flat_ctx = _flatten_context(ctx) if (include_context and ctx) else {}
         rows_per_rid[rid] = rows_per_rid.get(rid, 0) + len(rows)
-        for rec in rows:
-            merged = {"jatos_result_id": rid, "worker_id": sr.get("workerId"),
-                      "studyState": sr.get("studyState")}
-            merged.update(flat_ctx)
-            merged.update(rec)
-            records.append(merged)
+        logged += [(rid, {**flat_ctx, **rec}) for rec in rows]
+
+    # 要看過所有列才知道哪些名字可用，同一個變數在每一列也才會是同一欄
+    renamed = _free_script_names({k for _rid, rec in logged for k in rec})
+    records = []
+    for rid, rec in logged:
+        sr = (meta or {}).get(rid, {})
+        records.append({"jatos_result_id": rid, "worker_id": sr.get("workerId"),
+                        "studyState": sr.get("studyState"),
+                        **{renamed.get(k, k): v for k, v in rec.items()}})
 
     result_ids = sorted(scope)
     list_complete = "true" if meta is not None and not unlisted else "false"
@@ -859,7 +881,7 @@ def _records_from_results_zip(zip_bytes: bytes, state_filter: str = "",
         [r for r in result_ids if r not in rows_per_rid],
         [{"study_result_id": rid, "component_result_id": crid}
          for rid in result_ids for crid in sorted(scope[rid] or ()) if (rid, crid) not in files_seen],
-        meta is None, sorted(unlisted), result_rows)
+        meta is None, sorted(unlisted), result_rows, renamed)
 
 
 def _write_results_csv(path: Path, columns, rows: list) -> None:
@@ -894,6 +916,8 @@ def export_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", 
     header 首列、每 trial 一列、欄位＝metadata 三欄＋所有記錄變數的聯集；異質列缺欄留空）。
 
     metadata 三欄置前：jatos_result_id / worker_id / studyState（多受試者可追溯、離線篩選）。
+    這三欄永遠是 JATOS 的值；腳本若記了同名變數，改放在 `script_<名稱>` 欄，
+    對應列在 `renamed_columns`（沒有就是 {}）。
     state 非空時只匯出該 studyState 的 result（FINISHED/STARTED/DATA_RETRIEVED/ABORTED/FAIL/PRE）。
     JATOS 欄位一律隨附；失敗不 throw，回 {ok:false, error, <JATOS 欄位=null>}。
 
@@ -975,7 +999,8 @@ def export_jatos_results(url: str, token: str = "", study_uuid_or_id: str = "", 
         # BUG-016：壞行與零列 result 一律回報。壞行不使匯出失敗——其餘列仍值得寫出，
         # 為了一行壞掉而拒絕全部，是拿一個損失換一個更大的損失。
         return {"ok": True, **jf, "out_csv": str(out_path), "results_csv": str(list_path),
-                "row_count": len(res.records), "columns": columns, "result_count": len(res.result_ids),
+                "row_count": len(res.records), "columns": columns,
+                "renamed_columns": res.renamed_columns, "result_count": len(res.result_ids),
                 "unparsed_lines": res.bad_lines, "results_without_rows": res.results_without_rows,
                 "results_without_data_file": res.results_without_data_file,
                 "component_results_without_data_file": res.component_results_without_data_file,
@@ -1000,6 +1025,9 @@ def export_jatos_result_files(url: str, token: str = "", study_uuid_or_id: str =
     索引每列是一筆 component result，標明 study_result_id、worker、studyState、batch、
     **component_id／component_uuid／component_title**（多 component 的 study 靠這個分辨資料屬於哪一頁）、
     data_file、上傳檔案清單。
+
+    out_dir 裡若有上次匯出、這次不會覆寫的結果檔，拒絕且什麼都不寫：它們會留在新索引旁邊，看起來像
+    這次的結果。請改用新的資料夾。結果增加後重新匯出到同一個資料夾則可以。
 
     batch_id：只取該 batch（歸屬由本工具驗證，見 export_jatos_results）。state：只留該 studyState
     的結果（FINISHED 等；client-side 過濾）。唯讀：只發 GET 與取結果的 POST，不刪除、不改動伺服器。

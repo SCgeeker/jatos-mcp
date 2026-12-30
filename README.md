@@ -108,7 +108,11 @@ From a source checkout, use `"command": "uv", "args": ["run", "--directory", "/p
 
 `export_jatos_results` also writes `<name>.results.csv` with one row per result, including participants who
 left no data (`data_status`: `data`, `no_rows` or `no_data_file`). Count recruitment and dropout from this
-file; the main CSV has trial rows only.
+file; the main CSV has trial rows only. `jatos_result_id`, `worker_id` and `studyState` are always JATOS's own
+values: a script variable of the same name is kept in `script_<name>` and listed in `renamed_columns`.
+
+`export_jatos_result_files` refuses a folder that holds result files from an earlier export which the new one
+would not overwrite. Use a new folder for each selection.
 
 Deployment accepts only a **converted study source directory**: native exports (lab.js, jsPsych
 Builder, OSWeb, …) must first be adopted with `build_jatos_study(adopt_from=…)`, or they are

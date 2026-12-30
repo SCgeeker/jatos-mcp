@@ -389,6 +389,21 @@ study 已存在時，`import_jatos_study` 必須依 uuid 配對來源與線上�
 - 當 metadata 列出一筆 component result，而封存檔中沒有它的資料與檔案
 - 則回應必須把它列在 `component_results_without_content` 之下
 
+### 要求：匯出不得混入上次的結果檔
+
+`out_dir` 若已有結果檔（`study_result_<id>/comp-result_<id>/…`）是這次匯出不會寫到的，`export_jatos_result_files`
+必須拒絕並指名，且不得寫入、修改或刪除任何檔案。資料夾中的其他檔案不得影響匯出。
+
+#### 情境：以較窄的篩選匯出到同一個資料夾
+
+- 當資料夾裡有兩筆結果的匯出，而新的匯出只選到其中一筆
+- 則工具必須回傳 `ok: false`，並讓資料夾保持原狀
+
+#### 情境：重新匯出以取得更多結果
+
+- 當資料夾裡的每個結果檔也都在新的匯出中
+- 則匯出必須成功
+
 ### 要求：讀取結果不索取 study code
 
 除非呼叫者要求，讀取結果不得索取 study code。batch 沒有 study link 時，`GET .../studyCodes` 會在伺服器上建立一個，

@@ -280,8 +280,8 @@ assets 裡沒有任何地方讀這個值時，`check_jatos_study` 會給 `BUILD_
 
 1. `list_jatos_results(url, study_uuid_or_id=…)`：幾筆結果、各狀態（FINISHED、STARTED、ABORTED…）各幾筆、幾位受試者。
 2. 依資料形狀選一個：
-   - **每列是一個 JSON 物件**（OSWeb、jsPsych 的常見形狀）：`export_jatos_results(…, out_csv="data.csv")`，攤平成一張 CSV，前三欄是 `jatos_result_id`、`worker_id`、`studyState`。只要完成的加 `state="FINISHED"`。
-   - **其他形狀或有上傳檔案**（CSV、純文字、錄音、圖檔）：`export_jatos_result_files(…, out_dir="./raw")`，原樣寫出，另附 `index.csv` 標明每份資料屬於哪個 component。
+   - **每列是一個 JSON 物件**（OSWeb、jsPsych 的常見形狀）：`export_jatos_results(…, out_csv="data.csv")`，攤平成一張 CSV，前三欄是 `jatos_result_id`、`worker_id`、`studyState`。只要完成的加 `state="FINISHED"`。這三欄永遠是 JATOS 的值；腳本若記了同名變數，會保留在 `script_<名稱>` 欄（例如 `script_worker_id`），並列在回應的 `renamed_columns`。
+   - **其他形狀或有上傳檔案**（CSV、純文字、錄音、圖檔）：`export_jatos_result_files(…, out_dir="./raw")`，原樣寫出，另附 `index.csv` 標明每份資料屬於哪個 component。資料夾裡若有上次匯出、這次不會覆寫的結果檔，會拒絕且什麼都不寫，請改用新資料夾；結果增加後重新匯出到同一個資料夾則可以。
 3. 計算人數請用 `<檔名>.results.csv`，匯出時會寫在主 CSV 旁邊（回應的 `results_csv`）：每筆結果一列，含沒有資料的結果。`data_status` 為 `data`、`no_rows`（有資料檔，但沒有任何一列進來）或 `no_data_file`。主 CSV 只有 trial 列，沒有留下資料的受試者不在裡面。
 4. 檢查回應的 `unparsed_lines`、`results_without_rows`、`results_without_data_file` 與 `component_results_without_data_file`：不是 0 或空清單，就表示 CSV 裡少了資料。
 
@@ -352,7 +352,7 @@ get_jatos_study_properties(url, study_uuid_or_id=1234)
 | `check_jatos_study_input` | `url`、`source_dir`、`write_back` | `same`、`only_in_source`、`only_on_server`、`changed`、`written_back` |
 | `export_jatos_study` | `url`、`study_uuid_or_id`、`out_path` | `jzip_path`、`bytes` |
 | `list_jatos_results` | `url`、`study_uuid_or_id`、`batch_id`、`with_run_url` | `result_total`、`by_state`、`worker_count` |
-| `export_jatos_results` | `url`、`study_uuid_or_id`、`out_csv`、`batch_id`、`component_id`、`state`、`include_context`、`with_run_url` | `out_csv`、`row_count`、`results_csv`、`result_count`、`unparsed_lines`、`results_without_rows`、`results_without_data_file`、`component_results_without_data_file` |
+| `export_jatos_results` | `url`、`study_uuid_or_id`、`out_csv`、`batch_id`、`component_id`、`state`、`include_context`、`with_run_url` | `out_csv`、`row_count`、`renamed_columns`、`results_csv`、`result_count`、`unparsed_lines`、`results_without_rows`、`results_without_data_file`、`component_results_without_data_file` |
 | `export_jatos_result_files` | `url`、`study_uuid_or_id`、`out_dir`、`batch_id`、`state` | `out_dir`、`index_json`、`index_csv`、各項計數、`component_results_without_content` |
 
 `check_jatos_study_input(write_back=True)` 會改寫本機的來源 `.jas`，不改伺服器。

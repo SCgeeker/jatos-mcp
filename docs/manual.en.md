@@ -348,9 +348,13 @@ Packaging the same source twice gives the same `build_id`.
    - **One JSON object per line** (the common shape for OSWeb and jsPsych):
      `export_jatos_results(…, out_csv="data.csv")` flattens into one CSV whose first three columns are
      `jatos_result_id`, `worker_id`, `studyState`. Add `state="FINISHED"` for completed results only.
+     Those three always hold JATOS's own values. If your script logged a variable of the same name, it is kept
+     in `script_<name>` (for example `script_worker_id`), and `renamed_columns` in the response lists it.
    - **Any other shape, or uploaded files** (CSV, plain text, recordings, images):
      `export_jatos_result_files(…, out_dir="./raw")` writes them as they are, with an `index.csv` stating
-     which component each piece of data belongs to.
+     which component each piece of data belongs to. If the folder holds result files from an earlier export
+     that this one would not overwrite, the export is refused and nothing is written; use a new folder. You can
+     export again into the same folder after more results have come in.
 3. Count participants from `<name>.results.csv`, which the export writes next to the main CSV (`results_csv` in
    the response): one row per result, including those without data. `data_status` is `data`, `no_rows` (a data
    file, but no row came from it) or `no_data_file`. The main CSV has trial rows only, so participants who left
@@ -443,7 +447,7 @@ own fields; on failure `ok: false` plus `error`. Tools that act on one study alw
 | `check_jatos_study_input` | `url`, `source_dir`, `write_back` | `same`, `only_in_source`, `only_on_server`, `changed`, `written_back` |
 | `export_jatos_study` | `url`, `study_uuid_or_id`, `out_path` | `jzip_path`, `bytes` |
 | `list_jatos_results` | `url`, `study_uuid_or_id`, `batch_id`, `with_run_url` | `result_total`, `by_state`, `worker_count` |
-| `export_jatos_results` | `url`, `study_uuid_or_id`, `out_csv`, `batch_id`, `component_id`, `state`, `include_context`, `with_run_url` | `out_csv`, `row_count`, `results_csv`, `result_count`, `unparsed_lines`, `results_without_rows`, `results_without_data_file`, `component_results_without_data_file` |
+| `export_jatos_results` | `url`, `study_uuid_or_id`, `out_csv`, `batch_id`, `component_id`, `state`, `include_context`, `with_run_url` | `out_csv`, `row_count`, `renamed_columns`, `results_csv`, `result_count`, `unparsed_lines`, `results_without_rows`, `results_without_data_file`, `component_results_without_data_file` |
 | `export_jatos_result_files` | `url`, `study_uuid_or_id`, `out_dir`, `batch_id`, `state` | `out_dir`, `index_json`, `index_csv`, counts, `component_results_without_content` |
 
 `check_jatos_study_input(write_back=True)` rewrites the local source `.jas`, not the server.
