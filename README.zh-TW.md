@@ -7,9 +7,9 @@ jatos-mcp 讓 AI 用戶端（Claude 或其他 MCP 用戶端）把 study 打包�
 
 > **狀態：打包、檢查、部署、取回資料四項都已實作，測試全數通過。**
 > 已在本機 JATOS 3.11.2 與 3.11.3 上驗收（見
-> [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)）。
+> [`openspec/changes/archive/2026-12-30-add-jatos-study-toolset/tasks.md`](openspec/changes/archive/2026-12-30-add-jatos-study-toolset/tasks.md)）。
 > 讀取 study 與 batch 屬性（`get_jatos_study_properties`）另在兩台公開的 JATOS 伺服器上做過唯讀實測（見
-> [`openspec/changes/add-jatos-properties-read/tasks.md`](openspec/changes/add-jatos-properties-read/tasks.md)）。
+> [`openspec/changes/archive/2026-12-30-add-jatos-properties-read/tasks.md`](openspec/changes/archive/2026-12-30-add-jatos-properties-read/tasks.md)）。
 > 授權：Apache-2.0（見 `LICENSE`）。
 
 ## 安裝
@@ -97,6 +97,9 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
 | `get_jatos_study_properties` | 讀取 study 的完整屬性、各 component 與 batch（成員只給人數） | 否 |
 | `list_jatos_results`、`export_jatos_results`、`export_jatos_result_files` | 結果探索；攤平成 CSV；原樣取回資料與上傳檔案 | 否 |
 
+`export_jatos_results` 另寫一份 `<檔名>.results.csv`：每筆結果一列，含沒有留下資料的受試者（`data_status` 為 `data`、`no_rows` 或
+`no_data_file`）。計算招募與流失請用這一份；主 CSV 只有 trial 列。
+
 部署只接受**已轉換的 study 來源目錄**：原生匯出（lab.js、jsPsych Builder、OSWeb…）請先用
 `build_jatos_study(adopt_from=…)` 收編，否則會被拒絕。命令列沒有部署與刪除指令，是刻意的（design D6）。
 
@@ -106,7 +109,7 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
 本工具集是獨立的 Python 套件，與 JATOS 本體互不相依、不修改 JATOS。查證端點的權威依據是 JATOS 對應版本的
 [`jatos-api.yaml`](https://github.com/JATOS/JATOS/blob/v3.11.3/jatos-api.yaml) 與
 [`modules/gui/conf/gui.routes`](https://github.com/JATOS/JATOS/blob/v3.11.3/modules/gui/conf/gui.routes)（後者才有參數名、可選性與預設值）。
-本工具集最初在 JATOS 原始碼的 fork 中開發，開發紀錄見 `openspec/changes/add-jatos-study-toolset/`。
+本工具集最初在 JATOS 原始碼的 fork 中開發，開發紀錄見 `openspec/changes/archive/2026-12-30-add-jatos-study-toolset/`。
 
 ## 它做什麼
 
@@ -160,13 +163,15 @@ uv run jatos-cli --help            # 命令列（不含部署與刪除）
 
 - [`docs/manual.zh-TW.md`](docs/manual.zh-TW.md) — 使用手冊：安裝、憑證、部署與刪除閘、常見工作流程、工具參考、疑難排解
 - [`openspec/project.md`](openspec/project.md) — 專案脈絡、版本目標、與其他工具集的分工
-- [`openspec/changes/add-jatos-study-toolset/proposal.md`](openspec/changes/add-jatos-study-toolset/proposal.md) — 為什麼、改什麼、待裁定事項
-- [`openspec/changes/add-jatos-study-toolset/design.md`](openspec/changes/add-jatos-study-toolset/design.md) — 設計決定與理由
-- [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md) — 任務清單
-- [`docs/zh-TW/spec-jatos-study.md`](docs/zh-TW/spec-jatos-study.md) — 規範 delta（`jatos-study`）中文譯本；原文為 [`spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md)
+- [`openspec/changes/archive/2026-12-30-add-jatos-study-toolset/proposal.md`](openspec/changes/archive/2026-12-30-add-jatos-study-toolset/proposal.md) — 為什麼、改什麼、待裁定事項
+- [`openspec/changes/archive/2026-12-30-add-jatos-study-toolset/design.md`](openspec/changes/archive/2026-12-30-add-jatos-study-toolset/design.md) — 設計決定與理由
+- [`openspec/changes/archive/2026-12-30-add-jatos-study-toolset/tasks.md`](openspec/changes/archive/2026-12-30-add-jatos-study-toolset/tasks.md) — 任務清單
+- [`docs/zh-TW/spec-jatos-study.md`](docs/zh-TW/spec-jatos-study.md) — 規範 delta（`jatos-study`）中文譯本；原文為 [`spec.md`](openspec/changes/archive/2026-12-30-add-jatos-study-toolset/specs/jatos-study/spec.md)
+
+- [`openspec/specs/`](openspec/specs/) — 現行正式規範（`jatos-study`、`mcp-interface`，英文）；已完成的 change 在 `openspec/changes/archive/`
 
 讀取 study 與 batch 屬性（change `add-jatos-properties-read`）：
 
-- [`openspec/changes/add-jatos-properties-read/proposal.md`](openspec/changes/add-jatos-properties-read/proposal.md) — 為什麼、裁定、改什麼
-- [`openspec/changes/add-jatos-properties-read/tasks.md`](openspec/changes/add-jatos-properties-read/tasks.md) — 任務清單與真機實測紀錄
-- [`docs/zh-TW/spec-jatos-properties.md`](docs/zh-TW/spec-jatos-properties.md) — 規範 delta（`jatos-study`）中文譯本；原文為 [`spec.md`](openspec/changes/add-jatos-properties-read/specs/jatos-study/spec.md)
+- [`openspec/changes/archive/2026-12-30-add-jatos-properties-read/proposal.md`](openspec/changes/archive/2026-12-30-add-jatos-properties-read/proposal.md) — 為什麼、裁定、改什麼
+- [`openspec/changes/archive/2026-12-30-add-jatos-properties-read/tasks.md`](openspec/changes/archive/2026-12-30-add-jatos-properties-read/tasks.md) — 任務清單與真機實測紀錄
+- [`docs/zh-TW/spec-jatos-properties.md`](docs/zh-TW/spec-jatos-properties.md) — 規範 delta（`jatos-study`）中文譯本；原文為 [`spec.md`](openspec/changes/archive/2026-12-30-add-jatos-properties-read/specs/jatos-study/spec.md)

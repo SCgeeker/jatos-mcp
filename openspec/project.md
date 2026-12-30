@@ -38,7 +38,7 @@ JATOS 對 study 的唯一技術要求是：每個 component 是一份 HTML，並
 
 ## JATOS REST 1.1.0 端點事實
 
-2026-12-30 對照本 fork 的 `modules/gui/conf/gui.routes` 與 `modules/gui/app/`（JATOS 3.11.3）確認。
+2026-12-30 對照 JATOS v3.11.3 原始碼的 `modules/gui/conf/gui.routes` 與 `modules/gui/app/` 確認。
 
 - **匯入**：`POST /study`（單數）已標 deprecated，建議改用 `POST /studies`；單數仍可用，現行程式用它。
   回應是 `{"apiVersion", "data": {"id", "uuid", …}}`，新建 201、更新 200；較舊的版本把 `id`、`uuid` 放在頂層。

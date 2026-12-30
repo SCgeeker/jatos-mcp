@@ -204,7 +204,7 @@ token 不必經過對話。工具的 `token` 參數留空時，依序從這兩�
 - 改了使用者層級環境變數後只重連 server **沒有用**。server 繼承的是用戶端啟動時的環境，必須重啟用戶端。
 - 改 MCP 設定檔時，要改的是**開啟這個工作階段的專案根目錄**那一份。改錯檔案看起來一切正常，但閘門不會開。
 
-每次部署、刪除與拒絕都寫進稽核紀錄（JSON Lines），位置由 `JATOS_MCP_AUDIT_LOG` 指定，預設 `~/.jatos-mcp/audit.jsonl`。紀錄包含 token 來自哪裡（參數、憑證檔、環境變數），不含 token 本身。
+每次部署、刪除與拒絕都寫進稽核紀錄（JSON Lines），位置由 `JATOS_MCP_AUDIT_LOG` 指定，預設 `~/.jatos-mcp/audit.jsonl`。紀錄包含是哪個 study（`study_id`、`study_uuid`）與 token 來自哪裡（參數、憑證檔、環境變數），不含 token 本身。
 
 ## 5. 常見工作流程
 
@@ -233,6 +233,7 @@ build_jatos_study(source_dir="./my-study", adopt_from="./exports/my-study-v3.jzi
 - 匯出提供 assets 與每個 component 的 `htmlFilePath`、標題、componentInput；來源保有 uuid、標題、`dirName`、studyInput、batch 與其他設定。
 - component 依位置配對，數量不同時給 `component_map`（每個匯出 component 對應的來源索引，`null` 代表新 component）。
 - 收編會**改寫來源目錄**，舊版留在 `<source>.adopt-backup/`。結果有錯誤時不會換入。
+- 匯出檔的 study uuid 與來源不同時，結果的 `adopt.uuid_mismatch` 會列出兩邊的 uuid，`adopt.notes` 說明原因。lab.js 與 jsPsych Builder 每次匯出都換 uuid，屬正常；OpenSesame／OSWeb 會沿用 uuid，所以很可能是**拿錯了匯出檔**。來源會保留自己的標題，匯入時的標題比對看不出來，請在匯入前確認。
 
 **這個 study 已經在 JATOS 上了**（例如之前用 OSWeb 的「Publish to JATOS」發布過）：第一次收編要以線上版為底，否則下次匯入會多出一個 component、把線上那個轉成 inactive。
 
@@ -281,7 +282,8 @@ assets 裡沒有任何地方讀這個值時，`check_jatos_study` 會給 `BUILD_
 2. 依資料形狀選一個：
    - **每列是一個 JSON 物件**（OSWeb、jsPsych 的常見形狀）：`export_jatos_results(…, out_csv="data.csv")`，攤平成一張 CSV，前三欄是 `jatos_result_id`、`worker_id`、`studyState`。只要完成的加 `state="FINISHED"`。
    - **其他形狀或有上傳檔案**（CSV、純文字、錄音、圖檔）：`export_jatos_result_files(…, out_dir="./raw")`，原樣寫出，另附 `index.csv` 標明每份資料屬於哪個 component。
-3. 檢查回應的 `unparsed_lines` 與 `results_without_rows`：不是 0 就表示有資料沒進 CSV。
+3. 計算人數請用 `<檔名>.results.csv`，匯出時會寫在主 CSV 旁邊（回應的 `results_csv`）：每筆結果一列，含沒有資料的結果。`data_status` 為 `data`、`no_rows`（有資料檔，但沒有任何一列進來）或 `no_data_file`。主 CSV 只有 trial 列，沒有留下資料的受試者不在裡面。
+4. 檢查回應的 `unparsed_lines`、`results_without_rows`、`results_without_data_file` 與 `component_results_without_data_file`：不是 0 或空清單，就表示 CSV 裡少了資料。
 
 `include_context=True` 會把瀏覽器、螢幕、開始時間等欄位加進每一列。只有按過「結束」的結果才有這些欄位，**不要拿它的缺席當排除受試者的依據**，那會剛好排除所有中途離開的人。
 
@@ -323,8 +325,8 @@ get_jatos_study_properties(url, study_uuid_or_id=1234)
 ```
 
 或 `jatos-cli properties 1234 --url …`。回應包含 study 的屬性（含匯入時保留的六項線上設定）、依順序排列的每個 component 及其 input、
-每個 batch 的人數上限、worker type、comments 與 input，以及 `member_count`（不回傳成員的使用者名稱）。input 同時有 `raw`（原樣）與
-`value`（解析後的 JSON）；比對請用 `value`，因為 JATOS 可能重排存放文字的空白。這個呼叫只發 GET，不會建立 study code。要修改設定請到 JATOS 網頁。
+每個 batch 的人數上限、worker type、comments 與 input，以及 `member_count`（不回傳成員的使用者名稱）。`missing_fields` 列出伺服器沒有回傳的欄位：它們顯示為 null，但意思是「不知道」，不是「空值」。input 同時有 `raw`（原樣）與
+`value`（解析後的 JSON）；比對請用 `value`，因為 JATOS 可能重排存放文字的空白。這個呼叫只對該 study 發一個 GET，不會建立 study code。要修改設定請到 JATOS 網頁。
 
 ## 6. 工具參考
 
@@ -345,12 +347,12 @@ get_jatos_study_properties(url, study_uuid_or_id=1234)
 | `list_jatos_studies` | `url`、`token` | study 清單：`id`、`uuid`、`title`、`locked` |
 | `get_jatos_study_url` | `url`、`study_uuid`、`batch_id`、`worker_type` | `run_url`（study code 連結）、`study_code` |
 | `list_jatos_batches` | `url`、`study_uuid_or_id` | 每個 batch 的 `active_worker_types`、`is_default`、人數上限（`maxActiveMembers`、`maxTotalMembers`、`maxTotalWorkers`）、`uuid`、`comments`、`batch_input` |
-| `get_jatos_study_properties` | `url`、`study_uuid_or_id` | `study`（全部 study 屬性，`study_input` 含原文 `raw` 與解析後 `value`）、`components`（依順序，含 `component_input`）、`batches`、`member_count`（不含使用者名稱）；只發一次 GET，不取 study code |
+| `get_jatos_study_properties` | `url`、`study_uuid_or_id` | `study`（全部 study 屬性，`study_input` 含原文 `raw` 與解析後 `value`）、`components`（依順序，含 `component_input`）、`batches`、`member_count`（不含使用者名稱）、`missing_fields`；只發一次 GET，不取 study code |
 | `check_jatos_study_identity` | `url`、`source_dir` | `combination`、`collisions`、`advice`、`online_study`、`online_components`、`deployer` |
 | `check_jatos_study_input` | `url`、`source_dir`、`write_back` | `same`、`only_in_source`、`only_on_server`、`changed`、`written_back` |
 | `export_jatos_study` | `url`、`study_uuid_or_id`、`out_path` | `jzip_path`、`bytes` |
 | `list_jatos_results` | `url`、`study_uuid_or_id`、`batch_id`、`with_run_url` | `result_total`、`by_state`、`worker_count` |
-| `export_jatos_results` | `url`、`study_uuid_or_id`、`out_csv`、`batch_id`、`component_id`、`state`、`include_context`、`with_run_url` | `out_csv`、`row_count`、`result_count`、`unparsed_lines`、`results_without_rows` |
+| `export_jatos_results` | `url`、`study_uuid_or_id`、`out_csv`、`batch_id`、`component_id`、`state`、`include_context`、`with_run_url` | `out_csv`、`row_count`、`results_csv`、`result_count`、`unparsed_lines`、`results_without_rows`、`results_without_data_file`、`component_results_without_data_file` |
 | `export_jatos_result_files` | `url`、`study_uuid_or_id`、`out_dir`、`batch_id`、`state` | `out_dir`、`index_json`、`index_csv`、各項計數、`component_results_without_content` |
 
 `check_jatos_study_input(write_back=True)` 會改寫本機的來源 `.jas`，不改伺服器。

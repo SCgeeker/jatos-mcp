@@ -10,10 +10,10 @@ JATOS can run: OSWeb, lab.js, jsPsych, PsychoPy, SurveyJS, games or hand-written
 
 > **Status: packaging, checking, deployment and results retrieval are all implemented, and all
 > tests pass.** Accepted on local JATOS 3.11.2 and 3.11.3 (see
-> [`openspec/changes/add-jatos-study-toolset/tasks.md`](openspec/changes/add-jatos-study-toolset/tasks.md)).
+> [`openspec/changes/archive/2026-12-30-add-jatos-study-toolset/tasks.md`](openspec/changes/archive/2026-12-30-add-jatos-study-toolset/tasks.md)).
 > Reading study and batch properties (`get_jatos_study_properties`) was also tested read-only on two
 > public JATOS servers (see
-> [`openspec/changes/add-jatos-properties-read/tasks.md`](openspec/changes/add-jatos-properties-read/tasks.md)).
+> [`openspec/changes/archive/2026-12-30-add-jatos-properties-read/tasks.md`](openspec/changes/archive/2026-12-30-add-jatos-properties-read/tasks.md)).
 > Licence: Apache-2.0 (see `LICENSE`).
 
 ## Install
@@ -106,6 +106,10 @@ From a source checkout, use `"command": "uv", "args": ["run", "--directory", "/p
 | `get_jatos_study_properties` | read a study's full properties, its components and batches (members as a count only) | no |
 | `list_jatos_results`, `export_jatos_results`, `export_jatos_result_files` | discover results; flatten to CSV; raw data and uploaded files as they are | no |
 
+`export_jatos_results` also writes `<name>.results.csv` with one row per result, including participants who
+left no data (`data_status`: `data`, `no_rows` or `no_data_file`). Count recruitment and dropout from this
+file; the main CSV has trial rows only.
+
 Deployment accepts only a **converted study source directory**: native exports (lab.js, jsPsych
 Builder, OSWeb, …) must first be adopted with `build_jatos_study(adopt_from=…)`, or they are
 refused. The command line has no deploy or delete command, by design (design D6).
@@ -120,7 +124,7 @@ The authority for checking endpoints is the matching JATOS release's
 [`jatos-api.yaml`](https://github.com/JATOS/JATOS/blob/v3.11.3/jatos-api.yaml) together with
 [`modules/gui/conf/gui.routes`](https://github.com/JATOS/JATOS/blob/v3.11.3/modules/gui/conf/gui.routes)
 (only the latter has parameter names, optionality and defaults). The toolset was first developed
-in a fork of the JATOS source; the development record is in `openspec/changes/add-jatos-study-toolset/`.
+in a fork of the JATOS source; the development record is in `openspec/changes/archive/2026-12-30-add-jatos-study-toolset/`.
 
 ## What it does
 
@@ -186,10 +190,12 @@ authoritative (in Chinese, except the specification delta, which is in English);
 - [`docs/en/proposal.md`](docs/en/proposal.md) — why, what changes, open questions
 - [`docs/en/design.md`](docs/en/design.md) — design decisions and reasons
 - [`docs/en/tasks.md`](docs/en/tasks.md) — task list
-- [`openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md`](openspec/changes/add-jatos-study-toolset/specs/jatos-study/spec.md) — specification delta (`jatos-study`)
+- [`openspec/changes/archive/2026-12-30-add-jatos-study-toolset/specs/jatos-study/spec.md`](openspec/changes/archive/2026-12-30-add-jatos-study-toolset/specs/jatos-study/spec.md) — specification delta (`jatos-study`)
+
+- [`openspec/specs/`](openspec/specs/) — current specification (`jatos-study`, `mcp-interface`); completed changes are in `openspec/changes/archive/`
 
 Reading study and batch properties (change `add-jatos-properties-read`):
 
 - [`docs/en/properties-proposal.md`](docs/en/properties-proposal.md) — why, rulings, what changes
 - [`docs/en/properties-tasks.md`](docs/en/properties-tasks.md) — task list and real-server test record
-- [`openspec/changes/add-jatos-properties-read/specs/jatos-study/spec.md`](openspec/changes/add-jatos-properties-read/specs/jatos-study/spec.md) — specification delta (`jatos-study`)
+- [`openspec/changes/archive/2026-12-30-add-jatos-properties-read/specs/jatos-study/spec.md`](openspec/changes/archive/2026-12-30-add-jatos-properties-read/specs/jatos-study/spec.md) — specification delta (`jatos-study`)

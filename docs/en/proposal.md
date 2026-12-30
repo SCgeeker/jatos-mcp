@@ -1,7 +1,7 @@
 # add-jatos-study-toolset — generalise the JATOS client from OpenSesame-only to any study
 
 > English translation of
-> [`openspec/changes/add-jatos-study-toolset/proposal.md`](../../openspec/changes/add-jatos-study-toolset/proposal.md).
+> [`openspec/changes/archive/2026-12-30-add-jatos-study-toolset/proposal.md`](../../openspec/changes/archive/2026-12-30-add-jatos-study-toolset/proposal.md).
 > The original is authoritative; if the two differ, follow the original.
 
 ## Why

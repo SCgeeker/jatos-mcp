@@ -1,7 +1,7 @@
 # Tasks — add-jatos-properties-read
 
 > English translation of
-> [`openspec/changes/add-jatos-properties-read/tasks.md`](../../openspec/changes/add-jatos-properties-read/tasks.md).
+> [`openspec/changes/archive/2026-12-30-add-jatos-properties-read/tasks.md`](../../openspec/changes/archive/2026-12-30-add-jatos-properties-read/tasks.md).
 > The original is authoritative; if the two differ, follow the original.
 
 ## 1. Spec

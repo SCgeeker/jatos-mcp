@@ -1,8 +1,9 @@
 # jatos-study（delta — add-jatos-properties-read）
 
-> [`openspec/changes/add-jatos-properties-read/specs/jatos-study/spec.md`](../../openspec/changes/add-jatos-properties-read/specs/jatos-study/spec.md)
+> [`openspec/changes/archive/2026-12-30-add-jatos-properties-read/specs/jatos-study/spec.md`](../../openspec/changes/archive/2026-12-30-add-jatos-properties-read/specs/jatos-study/spec.md)
 > 的中文譯本。以原文為準，兩者不一致時依原文。原文的「SHALL」譯為「必須」、「SHALL NOT」譯為「不得」；
 > 情境的 WHEN／THEN 譯為「當／則」。
+> 本譯本只含該 change 的內容；之後的修改請看現行規範 [`openspec/specs/`](../../openspec/specs/)（英文）。
 
 ## 新增的要求（ADDED Requirements）
 

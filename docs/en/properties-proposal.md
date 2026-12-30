@@ -1,7 +1,7 @@
 # add-jatos-properties-read — read-only tool: full properties of a study, its components and batches
 
 > English translation of
-> [`openspec/changes/add-jatos-properties-read/proposal.md`](../../openspec/changes/add-jatos-properties-read/proposal.md).
+> [`openspec/changes/archive/2026-12-30-add-jatos-properties-read/proposal.md`](../../openspec/changes/archive/2026-12-30-add-jatos-properties-read/proposal.md).
 > The original is authoritative; if the two differ, follow the original.
 
 ## Why
