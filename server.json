@@ -27,9 +27,15 @@
         },
         {
           "name": "JATOS_TOKEN",
-          "description": "Fallback JATOS API token",
+          "description": "Fallback JATOS API token; sent only to the server named by JATOS_URL",
           "isRequired": false,
           "isSecret": true
+        },
+        {
+          "name": "JATOS_URL",
+          "description": "The JATOS server JATOS_TOKEN belongs to; required for JATOS_TOKEN to be used",
+          "isRequired": false,
+          "isSecret": false
         },
         {
           "name": "JATOS_ALLOW_DEPLOY",

@@ -155,7 +155,8 @@ token 的權限等於建立它的使用者：只看得到、改得了該使用�
 token 不必經過對話。工具的 `token` 參數留空時，依序從這兩個來源取得：
 
 1. `JATOS_CREDENTIALS_FILE` 指向的憑證檔，依 `url` 比對；
-2. `JATOS_TOKEN` 環境變數。
+2. `JATOS_TOKEN` 環境變數，但只在 `url` 是 `JATOS_URL` 指定的伺服器時使用；
+   沒有設 `JATOS_URL`，或是別的伺服器，就在發出請求前拒絕。
 
 憑證檔是純文字，每台伺服器一個區塊：
 

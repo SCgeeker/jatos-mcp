@@ -177,7 +177,8 @@ A token need not pass through the conversation. When a tool's `token` parameter 
 from these two sources in order:
 
 1. the credentials file named by `JATOS_CREDENTIALS_FILE`, matched by `url`;
-2. the `JATOS_TOKEN` environment variable.
+2. the `JATOS_TOKEN` environment variable, only when `url` is the server named by `JATOS_URL`.
+   Without `JATOS_URL`, or for another server, the call is refused before any request is sent.
 
 The credentials file is plain text, one block per server:
 

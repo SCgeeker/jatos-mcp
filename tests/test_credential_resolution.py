@@ -175,14 +175,83 @@ def test_unreadable_source_names_path_only(monkeypatch, tmp_path):
     assert "jap_" not in msg, msg
 
 
-def test_env_token_is_used_when_no_file(monkeypatch):
-    monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
+# ── JATOS_TOKEN 只屬於 JATOS_URL（openspec: bind-env-token-to-its-server）──
+
+ELSEWHERE = "https://nowhere.example.org"
+
+
+@pytest.fixture(params=["no_file", "file_without_match"])
+def env_token(request, monkeypatch, tmp_path):
+    """JATOS_TOKEN 已設；憑證檔未設，或已設但沒有受測的伺服器。兩條路徑規則相同。"""
+    if request.param == "no_file":
+        monkeypatch.delenv("JATOS_CREDENTIALS_FILE", raising=False)
+    else:
+        p = tmp_path / "creds.txt"
+        p.write_text(f"- other\n  url: https://other.example.org/\n{OTHER_TOKEN}\n", encoding="utf-8")
+        monkeypatch.setenv("JATOS_CREDENTIALS_FILE", str(p))
     monkeypatch.setenv("JATOS_TOKEN", FAKE_TOKEN)
+    monkeypatch.delenv("JATOS_URL", raising=False)
+    return monkeypatch
+
+
+@pytest.mark.parametrize("jatos_url", [BASE, BASE + "/", BASE + "/jatos", "http://localhost:9000"])
+def test_env_token_is_used_for_its_own_server(env_token, jatos_url):
+    env_token.setenv("JATOS_URL", jatos_url)
+    seen = _capture(env_token)
+
+    srv.list_jatos_studies(BASE, "")
+
+    assert seen and all(h == f"Bearer {FAKE_TOKEN}" for h in seen), seen
+
+
+@pytest.mark.parametrize("called", [
+    ELSEWHERE,
+    "http://127.0.0.1:9999",             # 不同 port
+    "https://127.0.0.1:9000",            # 不同 scheme
+    "http://127.0.0.1:9000.example.org",  # 只有前綴相同
+    "http://127.0.0.1:9000@example.org",  # 真正的 host 在 @ 之後
+])
+def test_env_token_never_goes_to_another_server(env_token, called):
+    env_token.setenv("JATOS_URL", BASE)
+    seen = _capture(env_token)
+
+    res = srv.list_jatos_studies(called, "")
+
+    assert seen == [], "JATOS_TOKEN 被送往 JATOS_URL 以外的伺服器"
+    assert "error" in res[0] and "JATOS_URL" in res[0]["error"], res
+    assert "jap_" not in json.dumps(res, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("unset", [None, "", "  "])
+def test_env_token_without_a_server_is_not_used(env_token, unset):
+    if unset is not None:
+        env_token.setenv("JATOS_URL", unset)
+    seen = _capture(env_token)
+
+    res = srv.list_jatos_studies(BASE, "")
+
+    assert seen == [], "不知道 JATOS_TOKEN 屬於哪台伺服器時不得送出"
+    assert "error" in res[0] and "JATOS_URL" in res[0]["error"], res
+    assert "jap_" not in json.dumps(res, ensure_ascii=False)
+
+
+def test_missing_url_and_mismatch_are_distinguishable(env_token):
+    _capture(env_token)
+    missing = srv.list_jatos_studies(ELSEWHERE, "")[0]["error"]
+    env_token.setenv("JATOS_URL", BASE)
+    mismatch = srv.list_jatos_studies(ELSEWHERE, "")[0]["error"]
+
+    assert missing != mismatch
+
+
+def test_file_entry_wins_over_env_token(monkeypatch, cred_file):
+    monkeypatch.setenv("JATOS_TOKEN", OTHER_TOKEN)
+    monkeypatch.setenv("JATOS_URL", BASE)
     seen = _capture(monkeypatch)
 
     srv.list_jatos_studies(BASE, "")
 
-    assert any(FAKE_TOKEN in h for h in seen), seen
+    assert seen and all(h == f"Bearer {FAKE_TOKEN}" for h in seen), seen
 
 
 # ── 憑證不得外洩 ─────────────────────────────────────────────
